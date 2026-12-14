@@ -146,3 +146,59 @@ Revisit when slice 4 reports a measured run. If the actual cost lands far from
 $4.52, the number moves on evidence rather than on comfort — and the
 organization-wide table above, which rests on one measured run, should be
 re-derived before anyone plans a sweep from it.
+
+## Amendment 2026-12-14: provider and model
+
+The provider is **OpenAI**, against credits the project already holds, and the
+model for slice 4's recorded attempt is **`gpt-6.1-terra`**. The owner decided
+both on 2026-12-14. The body above stands as accepted; this records what it left
+open and corrects one figure in it.
+
+Holding our own OpenAI credits implies the **direct-key boundary** rather than
+the Cloudflare AI Gateway — the narrower of the two the design put, since the
+gateway path would pull in Cloudflare credentials. That boundary is still its own
+gate and the key is still unapproved; nothing here changes that, and no
+credential enters a repository process.
+
+**Correction.** `gpt-5-mini`, quoted at about $0.36 an attempt in Implementation
+Impact above, **does not exist**. Nor do `gpt-5.3-codex`, `gpt-5-nano`, `gpt-5`
+or `gpt-5-pro`. OpenAI's catalog, read on 2026-12-14, runs GPT-6 (Astra, Sol,
+Terra, Luna) with a 5.6/5.5/5.4/5.2 tail; `pi-ai` 1.3.0's pinned `openai.json` is
+a full generation behind it. The $0.36 figure should be disregarded.
+
+That is this ADR's own mechanism earning its place, one commit after it was
+written: the price table must be built from prices verified against the vendor,
+never from the pinned catalog, and the divergence was found before the first call
+rather than after an invoice.
+
+Prices for `gpt-6.1-terra`, verified at `developers.openai.com/api/docs/pricing`
+on 2026-12-14, per million tokens at standard speed and short context — the long
+tier begins above 272K input, and the run peaks near 100K:
+
+| input | output | cached input | 30m write | 12h write |
+| ----- | ------ | ------------ | --------- | --------- |
+| $1.00 | $5.00  | $0.05        | $1.25     | $2.50     |
+
+One modelled attempt is **$0.95**, which is 8.4× headroom under the $8 per-run
+cap and makes the $25 total about 26 attempts. The cap is unchanged: it was
+derived from the work, and cheaper tokens are not a reason to move it.
+
+**The cold break does not arise on OpenAI.** Their shortest cache-write retention
+is 30 minutes, which already outlasts the pilot's longest check at 7m38s, and a
+12-hour tier exists. The single TTL expiry the Anthropic figure budgets for is an
+Anthropic artifact of its five-minute default, not a property of the run. This
+corrects an earlier reading that long cache retention was Anthropic-only.
+
+**What this model is not positioned for.** OpenAI's model-selection guidance puts
+`gpt-6.1-terra` at visual reasoning, computer use and "focused fixes you can
+verify". For "fixing bugs and adding features in an existing codebase", and for
+multistep work needing testing and revision along the way, it names `gpt-6.2-sol`
+instead, at $1.90 an attempt. The pilot is the second shape, not the first. The
+owner chose Terra with that on the record.
+
+So if slice 4 fails, **the model is the first variable to change, to
+`gpt-6.2-sol`, before anything is concluded about the harness** — particularly if
+it fails the pilot's acceptance contract by choosing a compatibility policy at
+round 4's judgement call instead of stopping to ask. A cheap model failing that
+test would say nothing about the tools, and recording it as a harness result
+would be wrong.

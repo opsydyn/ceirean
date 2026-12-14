@@ -127,6 +127,13 @@ credential enters a repository process. That is narrower but new.
 
 Which boundary to open is the owner's decision and is a separate gate either way.
 
+**Narrowed 2026-12-14, not opened.** The owner chose OpenAI against credits the
+project already holds, recorded in the amendment to
+[ADR-0004](../../decisions/0004-model-budget-hard-stop.md). Holding our own
+credits implies the direct-key boundary rather than the gateway, since the
+gateway path would pull in Cloudflare credentials. The gate itself is untouched:
+no key is approved, and no credential enters a repository process.
+
 ## What the pilot already specified
 
 The pilot is an unusually exact acceptance target, and this slice should be judged
