@@ -70,10 +70,10 @@ Several records describe behaviour the 2026-11-23 CI work changed. `docs/assessm
 
 Structure decays silently. A moved file breaks a link that nobody notices until a reader needs it. The checker resolves every relative markdown link, every image source including those inside `<picture>` elements, and fails on the first unresolvable target. It must also refuse when it finds no links at all, for the same reason the test matrix refuses an empty target list: a check that passes by doing nothing is worse than no check.
 
-- [ ] Write the checker over tracked markdown only, with no network access, so an external URL is never fetched.
-- [ ] Prove it RED against a deliberately broken link, then GREEN against the repository as it stands, which currently has none.
-- [ ] Add it to the root `moon.yml` and to the gate as a job, so it reports independently of lint and of the thirteen test targets.
-- [ ] Confirm the aggregate `Gate` check depends on it, since `main` requires only that context.
+- [x] Write the checker over tracked markdown only, with no network access, so an external URL is never fetched.
+- [x] Prove it RED against a deliberately broken link, then GREEN against the repository as it stands, which currently has none.
+- [x] Add it to the root `moon.yml` and to the gate as a job, so it reports independently of lint and of the thirteen test targets.
+- [x] Confirm the aggregate `Gate` check depends on it, since `main` requires only that context.
 
 ## Publication And Execution Gates
 
@@ -82,3 +82,25 @@ Each task is its own pull request through the gate. No task in this plan authori
 ## Execution Ledger
 
 - 2026-11-23: Task 1 complete. README reduced from 392 lines to 169, history preserved verbatim at `docs/readme-history-20261123.md`, documentation index written, every relative link in tracked markdown verified to resolve. Tasks 2 to 5 not started.
+- 2026-12-14: Task 5 complete. The checker is `tools/links/`: `scan.ts` holds
+  every rule as a pure function and imports nothing, `check.ts` is the one
+  boundary that touches `git`, the filesystem and the exit code, and
+  `scan.test.ts` holds the rules under 19 tests. Over 157 tracked markdown files
+  it reads 644 references, of which 165 are external and never fetched, and all
+  479 internal ones resolve. Added as `workspace:links` in the root `moon.yml`
+  and as the `Markdown links` job in `check.yml`; the aggregate `Gate` job now
+  names it in `needs` and refuses unless it succeeded. Two departures from this
+  task's text, both in the direction of checking more: it reports **every**
+  unresolvable reference rather than failing at the first, for the reason the
+  test matrix sets `fail-fast: false`; and it also checks `#fragment` anchors
+  against the headings of the document they name, which this task did not ask
+  for and which a retitled heading breaks exactly as a moved file breaks a path.
+  Proved RED four ways before GREEN: a moved target, a fragment naming no
+  heading, a repository with no references, and a repository with no tracked
+  markdown. The checker's own rules are typechecked and tested for the first
+  time at the repository root, which needed a root `tsconfig.json` and a root
+  `typecheck` task, so the gate now carries 16 typecheck and 15 test targets
+  where this task's text says thirteen. Nothing existing was relaxed: no rule
+  disabled, no job changed, and `tools/links/check.ts` is named in
+  `oxlint.config.ts` as a platform boundary rather than exempted from one.
+  Tasks 2, 3 and 4 not started.

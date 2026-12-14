@@ -19,6 +19,9 @@ export default defineConfig({
           'probes/bun-effect-flue/src/restart-child.ts',
           'probes/bun-effect-flue/tests/process.ts',
           'probes/flue-migration-tools/tests/checkout.ts',
+          // The gate's link check: `tools/links/scan.ts` holds its rules and
+          // imports nothing, so `git` and the filesystem are confined here.
+          'tools/links/check.ts',
           '**/*.test.ts',
         ],
       },

@@ -47,6 +47,17 @@ the replacement links back to it.
 Correcting a typo, a broken link or a path is not superseding. Changing a measured
 number, a claim, or a limitation is.
 
+## Links between these documents
+
+An index is worth having only while its links resolve, and a moved file breaks
+one silently. Since 2026-12-14 the gate checks them: `moon run workspace:links`
+resolves every relative link, every image source — including the `<img>` and
+`<source srcset>` a `<picture>` element uses for the rendered views — and every
+`#fragment` against the headings of the document it names, across all tracked
+markdown. [`tools/links/check.ts`](../tools/links/check.ts) states what it
+covers; the short version is that it reaches no network, so an external URL is
+counted and never fetched and a link that rots out there is not caught.
+
 ## What a document should say about its limits
 
 Every assessment in this directory names what it does **not** qualify, and that

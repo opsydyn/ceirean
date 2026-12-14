@@ -13,3 +13,19 @@ tasks:
     command: bun --no-env-file --no-install run check
     inputs: ['**/*', '!**/node_modules/**', '!.moon/cache/**', '!**/.local/**']
     options: { cache: false, retryCount: 0, envFile: false }
+  # The structural check: every relative link, image source and markdown anchor
+  # in tracked markdown. It reaches no network, so no external URL is fetched.
+  links:
+    command: bun --no-env-file --no-install run links
+    inputs: ['**/*.md', 'tools/links/**/*', '!**/node_modules/**', '!**/.local/**']
+    options: { cache: false, retryCount: 0, envFile: false }
+  # The link check's own rules. Named `test` so the gate's derived matrix picks
+  # it up by existing, as it does for every other project.
+  test:
+    command: bun --no-env-file --no-install test tools/links/scan.test.ts
+    inputs: ['tools/links/**/*']
+    options: { cache: false, retryCount: 0, envFile: false }
+  typecheck:
+    command: bun --bun --no-env-file --no-install run typecheck
+    inputs: ['tools/**/*', 'tsconfig.json', 'tsconfig.base.json']
+    options: { cache: false, retryCount: 0, envFile: false }
