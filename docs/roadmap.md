@@ -128,9 +128,17 @@ Substitute those two steps; keep the scope, evidence and acceptance requirements
       merged on 2026-11-24, and the model budget by
       [ADR-0004](decisions/0004-model-budget-hard-stop.md) on 2026-12-13 at $8 per
       run and $25 in total, the total sized for one recorded attempt and not for
-      running the organization. The item stays open: the budget is a number and a
-      mechanism, not a provider call, and the provider boundary — gateway or a
-      direct key — is still undecided and a separate gate either way.
+      running the organization. That budget is now built as well as decided:
+      merged on 2026-12-14 as `2cfcd6f`, it refuses a call before the provider is
+      reached, and every test for it asserts the provider's own call count never
+      moved. Its second amendment records that the implementation prices context
+      at the dearer of the input and cache-write rates, which is stricter than the
+      body's formula. The provider boundary was narrowed on 2026-12-14 to a
+      **direct OpenAI key** rather than the Cloudflare AI Gateway, against credits
+      the project already holds, with `gpt-6.1-terra` as slice 4's model. The item
+      stays open and the remaining gap is the one that costs money: no model has
+      been called. The key is unapproved and is its own gate, and no credential
+      enters a repository process.
 - [x] Freeze a scope-valid patch and independently rerun the baseline contract.
       Substituted for the pilot: the patch is frozen at `d30bbf5a` and the verdict
       comes from the target repository's own CI, base against candidate under the

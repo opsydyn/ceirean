@@ -97,9 +97,10 @@ Three things follow from the decision rather than from convenience:
 - **The check runs before the call, against that call's worst case.** Spend, plus
   the whole transcript at the dearer of the input and cache-write rates, plus
   `maxTokens` at the output rate. Checking afterwards would permit one call of
-  overshoot and make the cap advisory. ADR-0004 states this with the input rate
-  alone; using the dearer of the two is stricter than its text and matches its
-  stated intent, and can only ever refuse earlier.
+  overshoot and make the cap advisory. ADR-0004's body states this with the input
+  rate alone; using the dearer of the two is stricter than that text, matches its
+  stated intent, and can only ever refuse earlier. Its second amendment records
+  the departure and what it costs in admitted calls.
 - **`maxTokens` is a budget input, not a truncation setting.** It is the only
   bound on the unknown half of a call, so leaving it at a model's ceiling would
   empty the pre-call check of meaning.

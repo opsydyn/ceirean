@@ -202,3 +202,54 @@ it fails the pilot's acceptance contract by choosing a compatibility policy at
 round 4's judgement call instead of stopping to ask. A cheap model failing that
 test would say nothing about the tools, and recording it as a harness result
 would be wrong.
+
+## Amendment 2026-12-14: the worst case prices context at the dearer rate
+
+The Decision above states the pre-call check with the input price alone. The
+implementation, merged as `2cfcd6f`, prices every context token at **the dearer
+of the input and cache-write rates**:
+
+```
+spent + (context × max(input price, cache-write price)) + (max_tokens × output price) ≤ cap
+```
+
+This is stricter than the text above and is what
+[`src/ledger.ts`](../../probes/flue-migration-tools/src/ledger.ts) enforces. The
+body stands as accepted; this records where the code is deliberately tighter than
+it and why.
+
+**Why.** Before a call, nothing about cache state is known — whether the prefix
+will hit the cache, be written to it, or be charged at base. On every model in
+the pinned table the cache-write rate is the dearest of the three, so pricing
+context at `cacheRead`, or at `input`, is an optimistic guess that a cache miss
+turns into an overshoot. "That call's worst case" is the Decision's own wording,
+and the worst case is the write. A token is never charged at both the input and
+the write rate at once, so the bound is `max`, not a sum.
+
+**What it changes on `gpt-6.1-terra`**, at the pilot's measured peak context of
+100,747 tokens and an 8,192 output ceiling:
+
+|                           | as written above | as implemented | difference |
+| ------------------------- | ---------------- | -------------- | ---------- |
+| context term              | $0.100747        | $0.125934      | +25.0%     |
+| whole call ceiling        | $0.141707        | $0.166894      | +17.8%     |
+| calls admitted per $8 run | 56               | 47             | −16.1%     |
+
+**Correction to the phrasing used while this was built.** The commit and the
+probe's README described the written form as understating "a call's ceiling by
+25%". The 25% is the **context term**. The whole-call ceiling at this
+context-and-output mix is understated by **17.8%**, because the output term is
+unaffected. Both figures are above; the 25% figure alone should not be quoted
+for the ceiling.
+
+**What it does not change.** The caps stay at $8 and $25 — they were derived from
+the work, and a stricter admission test is not a reason to move them. The $0.95
+modelled attempt in the amendment above is also unchanged: it estimates what an
+attempt actually costs, which is settled afterwards from the provider's reported
+usage, not from this ceiling. What changes is only how early the run refuses: a
+worst-case $8 run now stops at 47 calls having spent $7.84, where the written
+form would have admitted 56.
+
+A stricter pre-call bound can only ever refuse **earlier**, never later, so it
+cannot permit the overshoot this decision exists to prevent. That asymmetry is
+why the implementation was allowed to lead the text rather than wait for it.

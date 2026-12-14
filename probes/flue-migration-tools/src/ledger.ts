@@ -192,11 +192,15 @@ export function ratesFor(provider: string, model: string) {
  * - Every one of `maxTokens` output tokens is assumed to be generated, because
  *   nothing can promise the model will stop sooner.
  *
- * ADR-0004 states this formula with the input rate alone. Using the dearer of
- * input and cache-write is stricter than the text and matches its stated
- * intent — "that call's worst case". It can only ever refuse earlier, never
- * later, so it cannot permit the overshoot the decision exists to prevent. On
- * `gpt-6.1-terra` the written form understates a call's ceiling by 25%.
+ * ADR-0004's body states this formula with the input rate alone. Using the
+ * dearer of input and cache-write is stricter than that text and matches its
+ * stated intent — "that call's worst case" — and its
+ * [second amendment](../../../docs/decisions/0004-model-budget-hard-stop.md)
+ * records the departure. It can only ever refuse earlier, never later, so it
+ * cannot permit the overshoot the decision exists to prevent. On
+ * `gpt-6.1-terra` at the pilot's peak context the written form understates the
+ * context term by 25% and the whole call ceiling by 17.8%, which admits 47
+ * calls against a $8 run rather than 56.
  */
 export function worstCase(rates: TokenRates, contextTokens: number, maxTokens: number) {
   const dearestInput = Math.max(rates.input, rates.cacheWrite);

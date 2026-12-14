@@ -166,9 +166,10 @@ function maxTokensDecidesTheRefusal() {
 test('max_tokens is what decides the refusal, not the context alone', maxTokensDecidesTheRefusal);
 
 function contextIsPricedAtTheDearerRate() {
-  // terra writes at $1.25 against a $1.00 base, so a call's ceiling is 25% above
-  // the written formula. Pricing at cacheRead would be an optimistic guess that
-  // a cache miss turns into an overshoot.
+  // terra writes at $1.25 against a $1.00 base, so the context term is 25% above
+  // ADR-0004's written formula and the whole ceiling 17.8% above it at this
+  // context-and-output mix. Pricing at cacheRead would be an optimistic guess
+  // that a cache miss turns into an overshoot.
   const actual = worstCase(terra, PEAK, 8192);
   expect(actual).toBeGreaterThan(AS_WRITTEN);
   expect(actual).toBeGreaterThan(IF_OPTIMISTIC);
