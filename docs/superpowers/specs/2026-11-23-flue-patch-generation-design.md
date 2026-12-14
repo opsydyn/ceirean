@@ -101,6 +101,19 @@ that is Cloudflare Sandbox container cost on `standard-2`, not model spend. A
 budget has to be set as a number with a hard stop, per run and in total, before
 any provider call, and the run has to refuse rather than exceed it.
 
+**Resolved 2026-12-13** by
+[ADR-0004](../../decisions/0004-model-budget-hard-stop.md): **$8 per run, $25 in
+total**, the total sized for slice 4 alone and not for running the organization.
+The cap is checked before each call against that call's worst case — spend plus
+context at the input price plus `max_tokens` at the output price — so a run
+refuses rather than overshoots, and `max_tokens` becomes part of the budget
+rather than a truncation setting. Enforcement runs against a price table pinned
+in this repository, with the provider's reported `usage.cost` cross-checked
+against it and a mismatch treated as a refusal. The figure comes from the pilot:
+one attempt models at **$4.52** on `claude-opus-5-5`, and $8 is headroom over the
+most expensive repository in the organization rather than a forecast. Which model
+takes slice 3's first call is still open.
+
 ## The provider boundary
 
 Our probe runs a faux provider. The vendored substrate bundles only

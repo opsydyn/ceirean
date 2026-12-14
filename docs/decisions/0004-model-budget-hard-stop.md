@@ -1,0 +1,148 @@
+---
+status: accepted
+date: 2026-12-13
+decision-makers: Project owner
+---
+
+# ADR-0004 Enforce the model budget as a pre-call hard stop in dollars
+
+## Context
+
+Gap 3 of
+[the Flue design](../superpowers/specs/2026-11-23-flue-patch-generation-design.md)
+is unresolved and blocks slice 3:
+
+> A budget has to be set as a number with a hard stop, per run and in total,
+> before any provider call, and the run has to refuse rather than exceed it.
+
+Nothing in the repository spends money yet. Slices 1 and 2 ran against the faux
+provider with no key, so their cost was zero by construction. Slice 3 opens the
+first provider call, and the number has to exist before it does.
+
+The figure was derived from the recorded pilot rather than estimated. The
+[migration pilot](../evidence/foldkit-pilot/migration-pilot-20261121.md) took the
+FoldKit `0.170.0` → `0.171.0` upgrade to green in four rounds across 18 files and
+52 changed lines, with one maintainer decision. Measuring the surface that pilot
+actually read — 36 manifests, 6 `SKILL.md` files, five READMEs, `CLAUDE.md`,
+`tools/check-skills.ts` and the promo generators — gives 249,841 bytes, about
+71,400 tokens, with context peaking near 100,000 across roughly 85 calls.
+
+Three findings from that modelling changed the shape of the mechanism, not just
+the number. All were measured on 2026-11-24.
+
+**Cost per call, not per run.** Modelling the prompt cache as all-hit or all-miss
+produces a bracket of $3.40 to $19.17 and tells you nothing. Each call's prefix
+is already cached by the previous call, so the run pays cache-read on the
+transcript and full price only on the delta just appended; a TTL expiry re-reads
+and re-writes the prefix **once**, not on every later call. Modelled per call,
+one attempt is **$4.52** on `claude-opus-5-5`, and $19.37 only if caching fails
+entirely. An earlier recommendation of $20 per run was quoting the ceiling and
+then budgeting for it, which makes a cap permission rather than protection.
+
+**Whether caching survives the run is unmeasured.** The pilot's four check runs
+took 2s, 1m27s, 2m06s and 7m38s. The default prompt-cache TTL is five minutes, so
+the last one goes cold. `Usage` in `@earendil-works/pi-ai` exposes a
+`cacheWrite1h` split, so longer retention is expressible, but nothing here has
+measured it. This is the first thing slice 3 should capture.
+
+**No repository in the organization models above the cap.** Measuring all 26
+active Opsydyn repositories through the GitHub trees API on 2026-11-24 — manifest
+count, `SKILL.md` count and README bytes — and scaling the pilot anchor across
+them puts the mean attempt at $2.23 and the most expensive repository,
+`extremely-hardcore`, at $4.66. FoldKit is near the top of the organization, not
+typical of it. That scaling is an **estimate from a single measured run**: the
+call-count exponent and the 12% prose fraction are modelled, not observed, and
+the table could be wrong by a factor of two in either direction.
+
+## Decision
+
+**$8 per run. $25 in total. The total is sized for slice 4 alone** — one recorded
+attempt plus retries — **and not for running the organization.**
+
+The cap is enforced **before** each call, against that call's worst case:
+
+```
+spent + (context × input price) + (max_tokens × output price) ≤ cap
+```
+
+If the sum crosses the cap the run refuses without calling. Checking after the
+response arrives permits one call's worth of overshoot, which at a 128,000
+`max_tokens` ceiling is $2.96 on `claude-opus-5-5` — the cap would be advisory.
+
+This makes `max_tokens` part of the budget mechanism rather than a truncation
+setting, because it is what bounds the unknown half of each call.
+
+Enforcement runs against **a price table pinned in this repository**, not against
+prices read from a dependency. `pi-ai` 1.3.0's bundled Anthropic catalog was
+checked against the authoritative table on 2026-11-24 and matched exactly, but it
+is a snapshot inside a pinned dependency and a bump moves it silently. The
+provider's reported `usage.cost` is cross-checked against our table on every
+call, and **a mismatch is a refusal**, not a correction: if the two disagree, the
+ledger does not know what the run is spending.
+
+$8 is headroom over the worst modelled repository in the organization, not a
+forecast of a typical run. A healthy attempt should cost about half of it.
+
+## Alternatives
+
+| Option                          | Benefit                                                 | Tradeoff / disposition                                                                                                                             |
+| ------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dollar cap, pre-call worst case | Expresses the real constraint; cannot be overshot       | Depends on a price table we must keep correct. **Selected.**                                                                                       |
+| Token cap                       | No price table; provider-independent                    | Cannot express a 5× input/output price gap, so it either starves input or lets output run. Rejected.                                               |
+| Post-call accounting            | Simplest; uses reported usage directly                  | Permits one call of overshoot, up to $2.96. Advisory, not a hard stop. Fails gap 3 as written.                                                     |
+| Provider-side spend limits      | Enforced outside our code, so our bugs cannot defeat it | Per key, not per run; cannot refuse a single call; no refusal path to test offline. Useful as a backstop, not as the mechanism. Remains available. |
+
+## Constraints
+
+- The refusal path is built and tested **before** the spending path. A cap whose
+  refusal has never fired is not evidence of anything.
+- The cap is checked before the call, never after. Reported usage is for
+  reconciliation and for the cross-check, not for admission.
+- A price-table mismatch refuses the run. It is not resolved by trusting
+  whichever number is lower.
+- `max_tokens` is set deliberately per call and counted at the output price. It
+  is not left at the model's ceiling.
+- No cap is raised, and no check is relaxed, to let a run finish. A run that hits
+  the cap has produced evidence; it has not failed to.
+- This records a number and a mechanism. It approves no key, no provider call, no
+  container and no repository write. Each of those stays its own gate.
+
+## Implementation Impact
+
+Slice 3 of the Flue design, in `probes/flue-migration-tools`:
+
+1. A ledger owning the price table, the pre-call check and the refusal, with the
+   refusal tested first and offline.
+2. The `usage.cost` cross-check, with a mismatch asserted to refuse.
+3. `max_tokens` threaded as a budget input rather than a client default.
+4. One recorded provider call under the cap, capturing cache behaviour across a
+   check long enough to cross the five-minute TTL — the open question above.
+5. The package README's recorded limits updated: gap 3 is closed, and what the
+   cap does not promise is written down.
+
+Which model takes that first call is **not decided here** and remains open:
+`claude-opus-5-5` at about $4.52 an attempt, or `gpt-5-mini` at about $0.36.
+Slice 3's call is cents on either, so the choice belongs with slice 4.
+
+## Consequences And Revisit
+
+The project gains a hard stop before it gains a key, which is the right order,
+and a price table it must now keep correct. A dependency bump that moves provider
+prices is from now on a budget change.
+
+**The $25 total does not cover running the organization.** One sweep of all 26
+active repositories models at $58.06 on `claude-opus-5-5`, $29.03 on
+`claude-sonnet-5-5` and $4.59 on `gpt-5-mini`, so this total stops a sweep around
+the eleventh repository. That is deliberate: the total is sized for slice 4.
+Sweeps need their own number and their own decision, and the per-run cap is the
+wrong instrument for that question.
+
+The dominant cost is failure, not success: a sweep in which 30% of runs burn the
+cap without landing a patch spends more on refusals than the successful runs cost
+in total. Nothing here measures that hit rate; the pilot recorded one repository
+reaching green, not a rate.
+
+Revisit when slice 4 reports a measured run. If the actual cost lands far from
+$4.52, the number moves on evidence rather than on comfort — and the
+organization-wide table above, which rests on one measured run, should be
+re-derived before anyone plans a sweep from it.
