@@ -40,9 +40,9 @@
 
 Nine of fifteen projects document themselves; six do not, including both private packages that hold the domain and the engine. Each new README states what the project owns, what it deliberately does not, its evidence record, and how to run its tests. `vendor/factory` additionally states its provenance and that it is upstream source under MIT.
 
-- [ ] Write the six READMEs, each linking to its assessment or evidence record where one exists.
-- [ ] Link them from the repository README's layout section where a one-line description is insufficient.
-- [ ] Confirm no README restates a measured number without citing the record it came from.
+- [x] Write the six READMEs, each linking to its assessment or evidence record where one exists.
+- [x] Link them from the repository README's layout section where a one-line description is insufficient.
+- [x] Confirm no README restates a measured number without citing the record it came from.
 
 ## Task 3: Assessment And Evidence Indexes
 
@@ -104,3 +104,35 @@ Each task is its own pull request through the gate. No task in this plan authori
   disabled, no job changed, and `tools/links/check.ts` is named in
   `oxlint.config.ts` as a platform boundary rather than exempted from one.
   Tasks 2, 3 and 4 not started.
+- 2026-12-14: Task 2 complete. Six READMEs written, so all fifteen projects under
+  `apps/`, `packages/`, `probes/` and `vendor/` now document themselves — the
+  sixteenth Moon project is the workspace root, which the repository README
+  covers. The six are `packages/domain` (what a pure decision may
+  conclude, and the import closure that keeps it pure), `packages/engine` (the
+  ports it declares and implements none of), `probes/bun-effect-flue` (why its
+  project is named `probe`, and its four phases), `probes/github-admission` (the
+  refused dependency gate that preceded the approved repair),
+  `probes/factory-binding` (why it has no tests) and `vendor/factory` (the two
+  rules that keep vendoring from becoming a fork). Each states what it owns, what
+  it deliberately does not, how to run its tasks, and links the records that
+  measured it; the two private packages additionally carry a table mapping each
+  area to its assessment. No measured number is restated: counts, assertion
+  totals and digests stay in the records they belong to, and the only figures in
+  the six files are pinned versions, a file mode and a copyright year.
+  Four things worth recording about the execution. The root README's layout is a
+  fenced `text` block, so a link cannot go in the tree itself; the six are linked
+  from a paragraph directly beneath it, each with the clause saying why one line
+  was insufficient, and that paragraph also tells a reader the other ten projects
+  have READMEs too. `vendor/factory/README.md` is **not** covered by the gate's
+  link check, because `tools/links/check.ts` skips `vendor/`; its six links were
+  resolved by hand and the README says the exclusion exists. The link check reads
+  _tracked_ markdown, so the first local run reported the unchanged 157 files and
+  checked none of the new ones until they were staged — worth knowing before
+  trusting a local pass on new documents. `probes/factory-binding` declares a
+  `typecheck` task and no `test`, which makes it the one project absent from the
+  gate's fifteen-target matrix; its README states that as deliberate and says why
+  a runtime test there would need three approval gates that are not open.
+  Verified on `docs/per-project-readmes`: lint and format clean, 162 tracked
+  markdown files with 695 references and all 530 internal ones resolving, every
+  typecheck target clean and every test target passing. No source, test,
+  threshold or workflow was touched. Tasks 3 and 4 not started.
