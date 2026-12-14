@@ -1,9 +1,9 @@
 # flue-migration-tools
 
-The tool surface a Flue agent uses to produce a migration patch, and the
-confinement around it. Slices 1 and 2 of
-[the Flue patch-generation design](../../docs/superpowers/specs/2026-11-23-flue-patch-generation-design.md):
-offline, no credential, no spend.
+The tool surface a Flue agent uses to produce a migration patch, the confinement
+around it, and the budget in front of its provider. Slices 1 and 2 of
+[the Flue patch-generation design](../../docs/superpowers/specs/2026-11-23-flue-patch-generation-design.md),
+and the offline half of slice 3: no credential, no provider, no spend.
 
 Four tools over one checkout:
 
@@ -12,7 +12,7 @@ Four tools over one checkout:
 | `read_file`    | One UTF-8 file, by a path relative to the checkout root |
 | `write_file`   | Replaces one file under a writable prefix               |
 | `search_files` | Lines containing a literal substring, bounded           |
-| `run_check`    | One check the policy names, reported as an exit code    |
+| `run_check`    | One check the policy names, with its bounded output     |
 
 ## The boundary
 
@@ -76,6 +76,44 @@ no errno. [`src/agent.ts`](src/agent.ts) narrows every failure to
 reads, so a refusal cannot be used to map the filesystem outside the checkout by
 reading error text.
 
+## The budget
+
+[`src/ledger.ts`](src/ledger.ts) owns the hard stop that gap 3 of the design
+required and [ADR-0004](../../docs/decisions/0004-model-budget-hard-stop.md)
+decided: **$8 per run, $25 in total**, the total sized for one recorded attempt
+rather than for running an organization. It is pure — no filesystem, no
+provider — and it holds the price table, admits or refuses a call, and
+reconciles what a provider says a call cost against what the table says it
+should have.
+
+[`src/metered.ts`](src/metered.ts) puts that decision in the call path. Every
+provider call goes through `stream` or `streamSimple`, so wrapping those two is
+what makes the cap a hard stop rather than a convention: a refusal returns
+**before the inner provider is touched**, and every test for it asserts that the
+provider's own call count never moved.
+
+Three things follow from the decision rather than from convenience:
+
+- **The check runs before the call, against that call's worst case.** Spend, plus
+  the whole transcript at the dearer of the input and cache-write rates, plus
+  `maxTokens` at the output rate. Checking afterwards would permit one call of
+  overshoot and make the cap advisory. ADR-0004 states this with the input rate
+  alone; using the dearer of the two is stricter than its text and matches its
+  stated intent, and can only ever refuse earlier.
+- **`maxTokens` is a budget input, not a truncation setting.** It is the only
+  bound on the unknown half of a call, so leaving it at a model's ceiling would
+  empty the pre-call check of meaning.
+- **A disagreement is a refusal, not a correction.** If the provider's reported
+  cost and the pinned table differ, one of them is wrong about what a token
+  costs and the ledger cannot tell which — so it stops. Taking the lower figure
+  would discard the only check that catches a stale price.
+
+The table is pinned here rather than read from a dependency, which is the point:
+on 2026-12-14 `pi-ai` 1.3.0's bundled OpenAI catalog was a full generation stale,
+still listing `gpt-5.3-codex`, `gpt-5-mini` and `gpt-5-nano`, none of which
+OpenAI sells. A pinned dependency moves silently on a bump; this table does not
+move without a diff.
+
 ## What this does not qualify
 
 - **Redaction is pattern matching, not entropy analysis.** It catches the
@@ -96,6 +134,41 @@ reading error text.
   network. Every test scripts the model's turns. Nothing here measures whether
   an agent can actually produce a correct patch — that is slices 3 and 4, and
   each is its own approval gate.
+- **Reconciliation is only proven negatively end to end.** `fauxProvider`
+  estimates token counts and then reports `cost.total: 0` for them
+  unconditionally — `withUsageEstimate` overwrites any cost a scripted message
+  carries — so the only provider available offline is one that prices nothing.
+  The cross-check therefore refuses with `CostUnpriced` and halts the ledger
+  after one call, which `tests/budget.test.ts` asserts. Its positive side is
+  proven in `tests/ledger.test.ts` against a hand-built `Usage`; proving it
+  green through a provider needs a real one, which is slice 3's gated half.
+  Making the faux provider report a cost computed from this table would be
+  checking the table against itself.
+- **The transcript estimate is not a tokenizer.** No tokenizer is available here,
+  so `estimateTokens` walks the transcript, counts the characters in its keys and
+  values, and divides by a deliberately low bytes-per-token figure. Every part of
+  it errs upward, because a pre-call stop that under-counts its input can be
+  crossed by the call it just admitted: the walk is depth-bounded, and a node
+  past the bound is charged generously rather than skipped. That bound is also
+  what makes the walk total — a structure that could not be serialized at all,
+  and so could never reach a provider, still yields a number. The true figure
+  arrives afterwards in the provider's reported usage, and that is what is
+  charged. A model whose tokenizer is far denser than this estimate would be
+  refused earlier than it needs to be, never later.
+- **The budget can be declined, and saying so is mandatory.** `openMigrationAgent`
+  requires `budget`, and `BudgetChoice.Unmetered()` removes the cap entirely. It
+  is sound only where nothing can be spent — faux provider, empty environment,
+  every turn scripted — which is what the tool-surface tests are. It is a tagged
+  choice rather than an optional field precisely so that there is no default: a
+  cap lost by forgetting an argument would not be a hard stop, and `Unmetered` is
+  a constructor a reviewer can grep for.
+- **The table carries one tier per model.** OpenAI's long-context rates begin
+  above 272K input tokens and are not in it, so a run that crosses that boundary
+  reconciles as a `PriceMismatch` and stops. That is intended: the table no
+  longer describes the price.
+- **A price is as current as the day it was read.** Each entry records when and
+  against what it was verified. Nothing re-checks them, and a vendor price change
+  makes this table wrong in exactly the way it was written to catch in `pi-ai`.
 - **Confinement is checked, not isolated.** The window between a resolution and
   the caller's own open is not closed. A process that can replace a component of
   a path between the two can still redirect it; closing that needs `openat` with
@@ -115,7 +188,9 @@ moon run flue-migration-tools:policy      # Confinement properties
 moon run flue-migration-tools:redact      # The redaction rules, adversarially
 moon run flue-migration-tools:tools       # The four tools and their bounds
 moon run flue-migration-tools:agent       # The tools as a Flue agent reaches them
-moon run flue-migration-tools:test        # All four
+moon run flue-migration-tools:ledger      # The budget's arithmetic and refusals
+moon run flue-migration-tools:budget      # The budget as an agent meets it
+moon run flue-migration-tools:test        # All six
 ```
 
 `tests/checkout.ts` builds the fixture checkout and `tests/run.ts` is the one

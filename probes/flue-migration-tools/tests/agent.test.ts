@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
 
 import { type MigrationAgentHandle, openMigrationAgent } from '../src/agent.ts';
+import { BudgetChoice } from '../src/ledger.ts';
 import type { MigrationToolPolicy } from '../src/policy.ts';
 import { withCheckout, withStateDirectory } from './checkout.ts';
 
@@ -34,7 +35,16 @@ async function withAgent(
     let agent: MigrationAgentHandle | undefined;
     await Promise.resolve()
       .then(async () => {
-        agent = await openMigrationAgent({ stateDir, instanceId: 'slice-one', policy });
+        // These tests are about the tool surface, not the budget. Every turn is
+        // scripted against the faux provider with an empty environment, so there
+        // is nothing here a cap could protect. The budget's own tests live in
+        // `budget.test.ts` and run the metered agent.
+        agent = await openMigrationAgent({
+          stateDir,
+          instanceId: 'slice-one',
+          policy,
+          budget: BudgetChoice.Unmetered(),
+        });
         await body(agent);
       })
       .finally(() => agent?.stop());
