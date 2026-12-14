@@ -202,3 +202,151 @@ it fails the pilot's acceptance contract by choosing a compatibility policy at
 round 4's judgement call instead of stopping to ask. A cheap model failing that
 test would say nothing about the tools, and recording it as a harness result
 would be wrong.
+
+## Amendment 2026-12-14: the worst case prices context at the dearer rate
+
+The Decision above states the pre-call check with the input price alone. The
+implementation, merged as `2cfcd6f`, prices every context token at **the dearer
+of the input and cache-write rates**:
+
+```
+spent + (context × max(input price, cache-write price)) + (max_tokens × output price) ≤ cap
+```
+
+This is stricter than the text above and is what
+[`src/ledger.ts`](../../probes/flue-migration-tools/src/ledger.ts) enforces. The
+body stands as accepted; this records where the code is deliberately tighter than
+it and why.
+
+**Why.** Before a call, nothing about cache state is known — whether the prefix
+will hit the cache, be written to it, or be charged at base. On every model in
+the pinned table the cache-write rate is the dearest of the three, so pricing
+context at `cacheRead`, or at `input`, is an optimistic guess that a cache miss
+turns into an overshoot. "That call's worst case" is the Decision's own wording,
+and the worst case is the write. A token is never charged at both the input and
+the write rate at once, so the bound is `max`, not a sum.
+
+**What it changes on `gpt-6.1-terra`**, at the pilot's measured peak context of
+100,747 tokens and an 8,192 output ceiling:
+
+|                           | as written above | as implemented | difference |
+| ------------------------- | ---------------- | -------------- | ---------- |
+| context term              | $0.100747        | $0.125934      | +25.0%     |
+| whole call ceiling        | $0.141707        | $0.166894      | +17.8%     |
+| calls admitted per $8 run | 56               | 47             | −16.1%     |
+
+**Correction to the phrasing used while this was built.** The commit and the
+probe's README described the written form as understating "a call's ceiling by
+25%". The 25% is the **context term**. The whole-call ceiling at this
+context-and-output mix is understated by **17.8%**, because the output term is
+unaffected. Both figures are above; the 25% figure alone should not be quoted
+for the ceiling.
+
+**What it does not change.** The caps stay at $8 and $25 — they were derived from
+the work, and a stricter admission test is not a reason to move them. The $0.95
+modelled attempt in the amendment above is also unchanged: it estimates what an
+attempt actually costs, which is settled afterwards from the provider's reported
+usage, not from this ceiling. What changes is only how early the run refuses: a
+worst-case $8 run now stops at 47 calls having spent $7.84, where the written
+form would have admitted 56.
+
+A stricter pre-call bound can only ever refuse **earlier**, never later, so it
+cannot permit the overshoot this decision exists to prevent. That asymmetry is
+why the implementation was allowed to lead the text rather than wait for it.
+
+## Amendment 2026-12-14: the cost cross-check cannot exist, and what replaces it
+
+The Decision above requires that enforcement run "against a price table pinned in
+this repository, with the provider's reported `usage.cost` cross-checked against
+it and a mismatch treated as a refusal". **On this stack that check cannot
+exist.** It was built as `2cfcd6f` and it was vacuous. This amendment withdraws
+it and records the three checks that replace it.
+
+**Why it cannot exist.** OpenAI's API reports token counts and no money at all.
+Checked in `@earendil-works/pi-ai` 1.3.0, the library this probe calls through:
+
+- `dist/api/openai-responses-shared.js` builds `usage` with
+  `cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }` and then
+  calls `calculateCost(model, output.usage)` unconditionally. Nothing in the
+  OpenAI path reads a cost from the wire; a search for one finds none.
+- `dist/models.js` `calculateCost` computes those figures from `model.cost` —
+  the rates carried on the model object handed to the call.
+
+The probe supplies those rates from the pinned table, because that is what
+pinning them means. So `usage.cost` was this repository's own table applied to
+the provider's token counts, and the cross-check compared the table against a
+number computed from the table. It agreed because it could not disagree. Letting
+pi-ai resolve the rates from its own bundled catalog instead does not rescue it:
+`gpt-6.1-terra` is not in that catalog, which is the reason the table is pinned.
+
+**The 25% error in the second amendment was arithmetic in a record. This one is a
+control described in a decision that was never capable of running.** It is worth
+naming the difference, because a green check is more dangerous than a wrong
+number: nothing about the run would have looked unhealthy.
+
+### What replaces it
+
+Three checks, two of them before the call rather than after it.
+
+1. **The pinned table against the dependency's own catalog**, in
+   [`src/catalog.ts`](../../probes/flue-migration-tools/src/catalog.ts), checked
+   before each call and refusing `PriceMismatch` on a disagreement. This is the
+   only comparison available offline between two _independent_ readings of a
+   price: ours, read from the vendor's published figures on a recorded date, and
+   pi-ai's, generated into its bundled catalog. Neither is computed from the
+   other. A disagreement means one of the two is wrong and the ledger cannot
+   tell which, which is the stance the Decision took on a price disagreement and
+   the stance kept here. On 2026-12-14 the three models the catalog carries —
+   `gpt-6-luna`, `claude-opus-5-5`, `claude-sonnet-5-5` — agree with the table
+   to the cent, and the three it does not carry read as absent, which is
+   recorded rather than refused: refusing absence would refuse the model slice 3
+   exists to call.
+2. **The tier boundary, before the call.** Each table entry now carries
+   `pricedUpTo`, the largest input its rates were read for, and a call whose
+   input would cross it is refused as `TierUnpriced`. This is the one thing the
+   withdrawn check was genuinely needed for — OpenAI's long-context tier begins
+   above 272K input tokens and the table carries one tier per model — and it is
+   better placed: a refusal before the call costs nothing, where a post-call
+   comparison could only have reported the overcharge after paying it.
+3. **The charge is the table applied to the provider's reported token counts.**
+   The counts are the wire fact and the only part of a call's cost this
+   repository does not decide; the dollars are ours. A reported usage that is
+   absent, **or all zeros**, is refused as `UsageUnreported` and halts the
+   ledger.
+
+The all-zeros case was found while making this change, and it was a real hole
+rather than a hypothetical one: pi-ai builds an error response with a zeroed
+usage, so a call that failed mid-stream — having reached the provider, and
+possibly been billed — would have been charged $0 and let the run continue. A
+run of failures would have been free to the cap that exists to see it. A call
+that sent a transcript cannot have read no tokens, so a zeroed input is no usage
+report.
+
+### What is deliberately not claimed
+
+**Nothing here checks what the vendor actually billed.** Nothing available
+offline can. That is an out-of-band reconciliation against OpenAI's own usage
+reporting, after the fact, and it is not a hard stop and must not be described
+as one. The honest division is: the caps are enforced against this repository's
+own verified prices, before each call; the dependency corroborates those prices
+where it carries them; and the invoice is checked by a person afterwards.
+
+### What does not change
+
+The caps stay at $8 and $25. The pre-call hard stop is untouched — it computes a
+worst case from the pinned table and refuses before the provider is reached, and
+nothing in the withdrawn check ever fed it. The $0.95 modelled attempt is
+unchanged. What changes is a claim this decision made about a check, and the
+probe's README, which described reconciliation as proving something it did not.
+
+### Correction to the staleness claim
+
+The second amendment and the probe's README described pi-ai 1.3.0's bundled
+OpenAI catalog as "a full generation stale". Read directly while making this
+change, it is narrower than that and the narrower statement is the one to quote:
+it still lists models OpenAI no longer sells (`gpt-5.3-codex`, `gpt-5-mini`,
+`gpt-5-nano`) and is missing the three newest it does
+(`gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`), including the one slice 3
+will call — but it does carry the `gpt-6` family, at prices that match this
+table wherever the two overlap. The case for pinning is unchanged; the
+description of what was wrong with the dependency is now accurate.

@@ -105,14 +105,28 @@ any provider call, and the run has to refuse rather than exceed it.
 [ADR-0004](../../decisions/0004-model-budget-hard-stop.md): **$8 per run, $25 in
 total**, the total sized for slice 4 alone and not for running the organization.
 The cap is checked before each call against that call's worst case — spend plus
-context at the input price plus `max_tokens` at the output price — so a run
-refuses rather than overshoots, and `max_tokens` becomes part of the budget
-rather than a truncation setting. Enforcement runs against a price table pinned
-in this repository, with the provider's reported `usage.cost` cross-checked
-against it and a mismatch treated as a refusal. The figure comes from the pilot:
-one attempt models at **$4.52** on `claude-opus-5-5`, and $8 is headroom over the
-most expensive repository in the organization rather than a forecast. Which model
-takes slice 3's first call is still open.
+context at the dearer of the input and cache-write prices plus `max_tokens` at
+the output price — so a run refuses rather than overshoots, and `max_tokens`
+becomes part of the budget rather than a truncation setting. Enforcement runs
+against a price table pinned in this repository, with the provider's reported
+`usage.cost` cross-checked against it and a mismatch treated as a refusal. The
+figure comes from the pilot: one attempt models at **$4.52** on
+`claude-opus-5-5`, and $8 is headroom over the most expensive repository in the
+organization rather than a forecast.
+
+**Built 2026-12-14** as `2cfcd6f`, offline: the refusal returns before the inner
+provider is touched, and every test for it asserts the provider's own call count
+never moved. Slice 3's first call takes `gpt-6.1-terra` through a direct OpenAI
+key, which remains its own gate.
+
+**Corrected 2026-12-14.** The cross-check against the provider's reported
+`usage.cost` was built and was vacuous: OpenAI reports token counts and no money,
+and `pi-ai` fills that field in from the rates on the model object, which this
+repository supplies. ADR-0004's third amendment withdraws it and replaces it with
+three checks — the pinned table against the dependency's own bundled catalog, the
+tier boundary, and whether the provider accounted for the call at all — two of
+them before the call rather than after. The hard stop itself is unaffected. No
+offline check reaches what the vendor billed, and none now claims to.
 
 ## The provider boundary
 
