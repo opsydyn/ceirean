@@ -7,7 +7,8 @@
 #
 # It runs the same targets as a local `moon run :typecheck :test`, through Moon
 # rather than open-coded `bun` invocations, so a green check here means what a
-# green run means on the laptop.
+# green run means on the laptop. `workspace:links` was added later, on
+# 2026-12-14, for structure no test target covers: the links between documents.
 #
 # One job per test target, rather than one job for all of them. Moon stops the
 # remaining tasks at the first failure, which is right for a gate but means a
@@ -56,6 +57,25 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: moon run workspace:check
+
+  # Structure the documentation depends on, enforced rather than trusted: every
+  # relative link, image source and markdown anchor in tracked markdown. Its own
+  # job, so a broken link is not hidden behind a lint error, and it reaches no
+  # network — an external URL is counted and never fetched.
+  links:
+    name: Markdown links
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: Moon's CI changed-files query needs a resolvable
+          # `origin/main`, which a shallow checkout does not provide.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: moon run workspace:links
 
   typecheck:
     name: Typecheck
@@ -132,15 +152,17 @@ jobs:
   # not change, and it fails unless every other job succeeded.
   gate:
     name: Gate
-    needs: [check, typecheck, test]
+    needs: [check, links, typecheck, test]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - run: |
-          printf 'lint/format: %s\ntypecheck:   %s\ntests:       %s\n' \
-            '${{ needs.check.result }}' '${{ needs.typecheck.result }}' '${{ needs.test.result }}'
+          printf 'lint/format: %s\nlinks:       %s\ntypecheck:   %s\ntests:       %s\n' \
+            '${{ needs.check.result }}' '${{ needs.links.result }}' \
+            '${{ needs.typecheck.result }}' '${{ needs.test.result }}'
           if [ '${{ needs.check.result }}' != success ] \
+            || [ '${{ needs.links.result }}' != success ] \
             || [ '${{ needs.typecheck.result }}' != success ] \
             || [ '${{ needs.test.result }}' != success ]; then
             echo 'BLOCKED: at least one required job did not succeed.'

@@ -41,7 +41,7 @@ not proof of qualification.
 .
 ├── .github/
 │   ├── actions/setup/         Composite toolchain step: Bun, Moon, frozen install
-│   └── workflows/check.yml    The gate: lint, 15 typechecks, 14 test targets
+│   └── workflows/check.yml    The gate: lint, links, 16 typechecks, 15 test targets
 ├── .moon/                     Project graph, toolchains and task definitions
 ├── apps/
 │   ├── github-ingress/        Signed GitHub admission, verification, operator CLI
@@ -64,9 +64,10 @@ not proof of qualification.
 ├── patches/                   Version-scoped, declaration-only dependency repairs
 ├── profiles/                  Frozen replay profiles
 ├── qualification/             Inactive CI workflows and run worksheets
+├── tools/links/               The gate's markdown link check; no network
 ├── docs/                      Documentation; see the index below
 ├── .prototools                Exact Moon, Bun and Node pins
-├── moon.yml                   Root project: lint, format and check tasks
+├── moon.yml                   Root project: lint, format, links and typecheck
 ├── package.json               Private Bun workspace root
 └── bun.lock                   One root lockfile
 ```
@@ -108,9 +109,9 @@ derived: when they and the model disagree, the model is right.
 ## Checks
 
 Every pull request runs [the gate](.github/workflows/check.yml) — lint and
-format, 15 typecheck targets, and 14 test targets as one job each so a single run
-reports every failure. `main` requires its aggregate `Gate` check and refuses
-direct pushes. The gate can also be run on demand:
+format, the markdown link check, 16 typecheck targets, and 15 test targets as one
+job each so a single run reports every failure. `main` requires its aggregate
+`Gate` check and refuses direct pushes. The gate can also be run on demand:
 
 ```sh
 gh workflow run check.yml --ref main
@@ -123,10 +124,20 @@ Locally, install the pinned tools with `moon setup`, then dependencies with
 bun run check                 # Oxlint, then oxfmt --check
 bun run lint:fix              # Apply available fixes, then review them
 bun run format                # Format owned source, config and docs
+moon run workspace:links      # Every link, image source and anchor in the docs
 moon run :typecheck           # Every typecheck target
 moon run :test                # Every test target
 moon run engine:test          # One project
 ```
+
+[`tools/links/`](tools/links/check.ts) is the link check, and it is in the gate
+because structure decays silently: it resolves every relative link, every image
+source including the `<img>` and `<source srcset>` of a `<picture>` element, and
+every `#fragment` against the headings of the document it names. It reads tracked
+markdown from `git` and reaches no network — an external URL is counted and never
+fetched, so a vendor's downtime cannot fail a merge and a dead external link is
+not caught here. It refuses a run that finds no references at all, for the reason
+the test matrix refuses an empty target list.
 
 Bun 1.4.2 runs applications and tests. Node 24.15.0 is developer tooling only —
 standalone Oxlint needs it for its JavaScript plugin and TypeScript config — and
