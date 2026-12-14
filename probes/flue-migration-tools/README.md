@@ -82,9 +82,8 @@ reading error text.
 required and [ADR-0004](../../docs/decisions/0004-model-budget-hard-stop.md)
 decided: **$8 per run, $25 in total**, the total sized for one recorded attempt
 rather than for running an organization. It is pure — no filesystem, no
-provider — and it holds the price table, admits or refuses a call, and
-reconciles what a provider says a call cost against what the table says it
-should have.
+provider — and it holds the price table, admits or refuses a call, and prices
+what a completed call reported using.
 
 [`src/metered.ts`](src/metered.ts) puts that decision in the call path. Every
 provider call goes through `stream` or `streamSimple`, so wrapping those two is
@@ -104,16 +103,49 @@ Three things follow from the decision rather than from convenience:
 - **`maxTokens` is a budget input, not a truncation setting.** It is the only
   bound on the unknown half of a call, so leaving it at a model's ceiling would
   empty the pre-call check of meaning.
-- **A disagreement is a refusal, not a correction.** If the provider's reported
-  cost and the pinned table differ, one of them is wrong about what a token
-  costs and the ledger cannot tell which — so it stops. Taking the lower figure
-  would discard the only check that catches a stale price.
+- **A disagreement is a refusal, not a correction.** If the pinned table and the
+  dependency's own catalog differ on a rate, one of them is wrong about what a
+  token costs and the ledger cannot tell which — so it stops. Taking the lower
+  figure would discard the only price check there is.
 
 The table is pinned here rather than read from a dependency, which is the point:
-on 2026-12-14 `pi-ai` 1.3.0's bundled OpenAI catalog was a full generation stale,
-still listing `gpt-5.3-codex`, `gpt-5-mini` and `gpt-5-nano`, none of which
-OpenAI sells. A pinned dependency moves silently on a bump; this table does not
-move without a diff.
+on 2026-12-14 `pi-ai` 1.3.0's bundled OpenAI catalog still listed models OpenAI
+no longer sells (`gpt-5.3-codex`, `gpt-5-mini`, `gpt-5-nano`) and was missing the
+three newest it does (`gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`) —
+including the one slice 3 will call. A pinned dependency moves silently on a
+bump; this table does not move without a diff.
+
+## What is checked, and by what
+
+The Decision required the provider's reported `usage.cost` to be cross-checked
+against the pinned table. **On this stack that check cannot exist**, and
+ADR-0004's [third amendment](../../docs/decisions/0004-model-budget-hard-stop.md)
+withdraws it: OpenAI reports token counts and no money, and `pi-ai` fills
+`usage.cost` in by applying the rates on the model object — which this package
+supplies from the table. The check compared the table against itself and agreed
+because it could not disagree.
+
+[`src/catalog.ts`](src/catalog.ts) is what replaced it, and the three checks now
+divide like this:
+
+| Check             | When            | On what                                                                                                      |
+| ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `PriceMismatch`   | before the call | The pinned table against `pi-ai`'s bundled catalog — two readings of a price, neither derived from the other |
+| `TierUnpriced`    | before the call | Whether the input is inside the range these rates were read for, `pricedUpTo`                                |
+| `UsageUnreported` | after the call  | Whether the provider accounted for the call at all; an absent or all-zero usage halts the ledger             |
+
+The charge itself is the pinned table applied to the provider's reported token
+counts. The counts are the wire fact and the only part of a call's cost this
+repository does not decide; the dollars are ours.
+
+**What none of this checks is the invoice.** Nothing available offline can. That
+is a reconciliation against OpenAI's own usage reporting, after the fact, by a
+person — and it is not a hard stop, so it is not described as one here.
+
+On 2026-12-14 the catalog carries three of the six pinned models and agrees with
+all three to the cent; the other three are absent, which `tests/catalog.test.ts`
+asserts rather than assumes. Absence is recorded, not refused: refusing it would
+refuse the model this slice exists to call.
 
 ## What this does not qualify
 
@@ -135,16 +167,18 @@ move without a diff.
   network. Every test scripts the model's turns. Nothing here measures whether
   an agent can actually produce a correct patch — that is slices 3 and 4, and
   each is its own approval gate.
-- **Reconciliation is only proven negatively end to end.** `fauxProvider`
-  estimates token counts and then reports `cost.total: 0` for them
-  unconditionally — `withUsageEstimate` overwrites any cost a scripted message
-  carries — so the only provider available offline is one that prices nothing.
-  The cross-check therefore refuses with `CostUnpriced` and halts the ledger
-  after one call, which `tests/budget.test.ts` asserts. Its positive side is
-  proven in `tests/ledger.test.ts` against a hand-built `Usage`; proving it
-  green through a provider needs a real one, which is slice 3's gated half.
-  Making the faux provider report a cost computed from this table would be
-  checking the table against itself.
+- **The drift alarm is as good as the dependency, which is not very.** It
+  catches a pinned price that disagrees with `pi-ai`'s catalog, and that is
+  worth having because the two readings are independent. It catches nothing
+  about a model the catalog does not carry, which today is half the table and
+  includes `gpt-6.1-terra`. And both readings go stale the same way: a vendor
+  price change makes the table wrong and leaves the alarm silent, because the
+  bundled catalog is no fresher.
+- **No offline check reaches the invoice.** The charge is this table applied to
+  the provider's reported counts, so a run can be internally consistent to the
+  cent and still disagree with what OpenAI billed. The only way to know is to
+  read the vendor's own usage reporting afterwards. That is a person's job and
+  is deliberately not dressed up as a control here.
 - **The transcript estimate is not a tokenizer.** No tokenizer is available here,
   so `estimateTokens` walks the transcript, counts the characters in its keys and
   values, and divides by a deliberately low bytes-per-token figure. Every part of

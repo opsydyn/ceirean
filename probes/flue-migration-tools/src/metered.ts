@@ -9,15 +9,16 @@ import type {
 } from '@earendil-works/pi-ai';
 import { Match, Option, Result } from 'effect';
 
+import { catalogDrift } from './catalog.ts';
 import {
   admit,
   type Budget,
   BudgetRefused,
+  chargeFor,
   type LedgerState,
   OPENING_STATE,
   type PricedModel,
   ratesFor,
-  reconcile,
   record,
 } from './ledger.ts';
 
@@ -132,17 +133,16 @@ export function meterProvider(options: {
   }
 
   /**
-   * Reconcile once the response is complete, and charge the ledger.
+   * Price the completed response against the pinned table and charge the ledger.
    *
-   * A disagreement between the provider's cost and the pinned table halts the
-   * ledger rather than adjusting it: from that point it cannot say what the run
-   * has spent, so the next call is refused before it is made. The response in
-   * flight is not cancelled — it has already been paid for — but it is the last
-   * one.
+   * A response whose usage never arrives halts the ledger rather than being
+   * guessed at: from that point it cannot say what the run has spent, so the
+   * next call is refused before it is made. The response in flight is not
+   * cancelled — it has already been paid for — but it is the last one.
    */
   function settle(stream: AssistantMessageEventStream, rates: PricedModel) {
-    function charge(usage: Parameters<typeof reconcile>[1]) {
-      Result.match(reconcile(rates.rates, usage), {
+    function charge(usage: Parameters<typeof chargeFor>[1]) {
+      Result.match(chargeFor(rates.rates, usage), {
         onFailure: (error) => {
           refusals.push(error.code);
           halted = Option.some(error.code);
@@ -177,8 +177,12 @@ export function meterProvider(options: {
     // what the run has spent, so there is nothing left to decide.
     Option.match(halted, { onNone: () => undefined, onSome: stop });
     const rates = require(ratesFor(options.priceProvider, model.id));
+    // The table against the dependency's own catalog, before the table is used
+    // to admit anything. This is the independent price check; it is not a check
+    // on what the vendor billed, and nothing offline can be.
+    require(catalogDrift(options.priceProvider, model.id, rates.rates));
     const tokens = estimateTokens(context);
-    require(admit(options.budget, ledger, rates.rates, tokens));
+    require(admit(options.budget, ledger, rates, tokens));
     // Nothing above this line has reached the provider. Everything that refuses
     // refuses here, unspent.
     const stream = send();

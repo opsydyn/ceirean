@@ -133,7 +133,17 @@ Substitute those two steps; keep the scope, evidence and acceptance requirements
       reached, and every test for it asserts the provider's own call count never
       moved. Its second amendment records that the implementation prices context
       at the dearer of the input and cache-write rates, which is stricter than the
-      body's formula. The provider boundary was narrowed on 2026-12-14 to a
+      body's formula. Its **third amendment, 2026-12-14, withdraws the decision's
+      cost cross-check**: OpenAI reports token counts and no money, and the
+      provider library fills `usage.cost` in from the rates on the model object,
+      which this repository supplies — so the check compared the pinned table
+      against itself and could not disagree. Three checks replace it, two of them
+      before the call: the table against the dependency's own bundled catalog,
+      the tier boundary the table stops at, and whether the provider accounted
+      for the call at all. No offline check reaches what the vendor billed, and
+      none now claims to; that stays a person's reconciliation after the fact.
+      The hard stop itself is unaffected. The provider boundary was narrowed on
+      2026-12-14 to a
       **direct OpenAI key** rather than the Cloudflare AI Gateway, against credits
       the project already holds, with `gpt-6.1-terra` as slice 4's model. The item
       stays open and the remaining gap is the one that costs money: no model has

@@ -8,13 +8,14 @@ import {
   admit,
   type Budget,
   type BudgetRefused,
+  chargeFor,
   type LedgerState,
   OPENING_STATE,
   openRun,
   PRICE_TABLE,
   priceFromTable,
+  type PricedModel,
   ratesFor,
-  reconcile,
   record,
   type TokenRates,
   worstCase,
@@ -23,9 +24,9 @@ import {
 /**
  * The refusals come first, before any test of the spending path, because
  * ADR-0004 requires exactly that order: a cap whose refusal has never fired is
- * not evidence of anything. A relaxation that turns one of these green — a
- * widened tolerance, a cap read after the call, a mismatch resolved by trusting
- * the provider — is a loss of the hard stop, not a fix.
+ * not evidence of anything. A relaxation that turns one of these green — a cap
+ * read after the call, a tier boundary widened to fit, a missing usage report
+ * treated as zero — is a loss of the hard stop, not a fix.
  */
 
 function reported<A>(outcome: Result.Result<A, { readonly code: string }>) {
@@ -44,18 +45,43 @@ const REFUSAL = {
   perRun: 'PerRunExceeded',
   total: 'TotalExceeded',
   unknownModel: 'UnknownModel',
-  priceMismatch: 'PriceMismatch',
+  tierUnpriced: 'TierUnpriced',
   usageUnreported: 'UsageUnreported',
 } as const satisfies Record<string, BudgetRefused['code']>;
 
 /** The model ADR-0004's amendment chose, and the pilot's measured peak context. */
-const MODEL = { provider: 'openai', id: 'gpt-6.1-terra', key: 'openai/gpt-6.1-terra' } as const;
-const terra: TokenRates = { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 };
+const MODEL = {
+  provider: 'openai',
+  id: 'gpt-6.1-terra',
+  key: 'openai/gpt-6.1-terra',
+} as const;
+const terra: TokenRates = {
+  input: 1,
+  output: 5,
+  cacheRead: 0.05,
+  cacheWrite: 1.25,
+};
+/**
+ * Written out rather than read from the table, so the figures this suite checks
+ * against are in the suite. `theChosenModelIsPricedAsRecorded` asserts the two
+ * are the same, which is what makes every other assertion here about the table.
+ */
+const TERRA: PricedModel = {
+  rates: terra,
+  pricedUpTo: 272_000,
+  verifiedOn: '2026-12-14',
+  source: 'developers.openai.com/api/docs/pricing',
+};
 const PEAK = 100_747;
 const CEILING_AT_PEAK = 0.16689375;
 
 /** 100K input, 2K output, 900K cache reads and 100K cache writes price at $0.28. */
-const SAMPLE_TOKENS = { input: 100_000, output: 2_000, cacheRead: 900_000, cacheWrite: 100_000 };
+const SAMPLE_TOKENS = {
+  input: 100_000,
+  output: 2_000,
+  cacheRead: 900_000,
+  cacheWrite: 100_000,
+};
 const SAMPLE_PRICE = 0.28;
 
 /** One named step: look a model up and report the outcome. */
@@ -64,16 +90,16 @@ function lookupOf(provider: string, model: string) {
   return reported(lookup);
 }
 
-/** One named step: reconcile a reported usage against terra's pinned rates. */
-function reconciliationOf(sample: Usage | undefined) {
-  const outcome = reconcile(terra, sample);
+/** One named step: price a reported usage against terra's pinned rates. */
+function chargeOf(sample: Usage | undefined) {
+  const outcome = chargeFor(terra, sample);
   return reported(outcome);
 }
 
-/** Whether reconciliation accepted the reported usage at all. */
-function reconciles(sample: Usage) {
-  const outcome = reconcile(terra, sample);
-  return Result.isSuccess(outcome);
+/** The same, from token counts alone, for the cases where the cost is beside the point. */
+function chargeOfTokens(tokens: Partial<Usage>) {
+  const sample = priced(tokens, 0);
+  return chargeOf(sample);
 }
 
 function state(partial: Partial<LedgerState>): LedgerState {
@@ -81,7 +107,13 @@ function state(partial: Partial<LedgerState>): LedgerState {
 }
 
 function priced(tokens: Partial<Usage>, total: number): Usage {
-  const counts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, ...tokens };
+  const counts = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    ...tokens,
+  };
   return {
     ...counts,
     totalTokens: 0,
@@ -107,7 +139,7 @@ const IF_OPTIMISTIC = (PEAK / 1e6) * terra.cacheRead + (8192 / 1e6) * terra.outp
 // --- refusals ---------------------------------------------------------------
 
 function perRunCapRefusesTheCall() {
-  const outcome = admit(ADR_0004_BUDGET, NEARLY_SPENT, terra, PEAK);
+  const outcome = admit(ADR_0004_BUDGET, NEARLY_SPENT, TERRA, PEAK);
   expect(reported(outcome)).toEqual({ code: REFUSAL.perRun });
 }
 
@@ -116,7 +148,7 @@ test('a call whose worst case would cross the per-run cap is refused', perRunCap
 function totalCapRefusesWhatTheRunWouldAllow() {
   // A fresh run: nothing spent in it, so its own cap has the whole $8 free.
   // Only the total has been consumed, by runs that came before this one.
-  const outcome = admit(ADR_0004_BUDGET, TOTAL_NEARLY_GONE, terra, PEAK);
+  const outcome = admit(ADR_0004_BUDGET, TOTAL_NEARLY_GONE, TERRA, PEAK);
   expect(reported(outcome)).toEqual({ code: REFUSAL.total });
 }
 
@@ -126,39 +158,65 @@ test(
 );
 
 function unpricedModelsAreRefused() {
-  // Every one of these was in `pi-ai` 1.3.0's pinned OpenAI catalog and none is
+  // Every one of these is in `pi-ai` 1.3.0's bundled OpenAI catalog and none is
   // in OpenAI's own. A model with no pinned price cannot have its cost bounded.
-  expect(lookupOf('openai', 'gpt-5-mini')).toEqual({ code: REFUSAL.unknownModel });
-  expect(lookupOf('openai', 'gpt-5.3-codex')).toEqual({ code: REFUSAL.unknownModel });
-  expect(lookupOf('anthropic', 'claude-does-not-exist')).toEqual({ code: REFUSAL.unknownModel });
+  expect(lookupOf('openai', 'gpt-5-mini')).toEqual({
+    code: REFUSAL.unknownModel,
+  });
+  expect(lookupOf('openai', 'gpt-5.3-codex')).toEqual({
+    code: REFUSAL.unknownModel,
+  });
+  expect(lookupOf('anthropic', 'claude-does-not-exist')).toEqual({
+    code: REFUSAL.unknownModel,
+  });
 }
 
 test('a model with no pinned price is refused', unpricedModelsAreRefused);
 
-function reportedCostMustMatchTheTable() {
-  const sample = priced(SAMPLE_TOKENS, 0);
-  expect(priceFromTable(terra, sample)).toBeCloseTo(SAMPLE_PRICE, 10);
-  // A provider claiming $0.35 for these tokens is charging a rate this table
-  // does not describe, so the ledger cannot say what the run has spent.
-  const overcharged = priced(SAMPLE_TOKENS, 0.35);
-  expect(reconciliationOf(overcharged)).toEqual({ code: REFUSAL.priceMismatch });
+function anInputPastTheTierIsRefused() {
+  // The table carries one tier. Above it the vendor charges something else, so
+  // the arithmetic would be answering the wrong question — and the ceiling here
+  // is $0.38 against a $8 cap, so nothing but the tier can be refusing it.
+  const justOver = admit(ADR_0004_BUDGET, OPENING_STATE, TERRA, TERRA.pricedUpTo + 1);
+  expect(reported(justOver)).toEqual({ code: REFUSAL.tierUnpriced });
+  expect(worstCase(terra, TERRA.pricedUpTo + 1, ADR_0004_BUDGET.maxTokens)).toBeLessThan(
+    ADR_0004_BUDGET.perRun,
+  );
 }
 
-test(
-  'a reported cost that disagrees with the pinned table is refused',
-  reportedCostMustMatchTheTable,
-);
+test('an input larger than the pinned rates describe is refused', anInputPastTheTierIsRefused);
+
+function theTierBoundaryItselfIsPriced() {
+  // `pricedUpTo` is the largest input the rates were read for, so the boundary
+  // is inside the priced range and the call above it is the first one out.
+  const atBoundary = admit(ADR_0004_BUDGET, OPENING_STATE, TERRA, TERRA.pricedUpTo);
+  expect(Result.isSuccess(atBoundary)).toBe(true);
+}
+
+test('the tier boundary itself is still priced', theTierBoundaryItselfIsPriced);
 
 function missingUsageIsRefused() {
-  expect(reconciliationOf(undefined)).toEqual({ code: REFUSAL.usageUnreported });
+  expect(chargeOf(undefined)).toEqual({ code: REFUSAL.usageUnreported });
 }
 
 test('a provider that reports no usage is refused', missingUsageIsRefused);
 
+function aUsageOfAllZerosIsAlsoNoUsage() {
+  // How a provider library reports a call that failed mid-stream: an error
+  // response carrying a zeroed usage. It reached the provider and may still be
+  // billed, so charging $0 would let a run of failures continue for nothing
+  // against a cap that cannot see them. Output alone may legitimately be zero.
+  expect(chargeOfTokens({})).toEqual({ code: REFUSAL.usageUnreported });
+  expect(chargeOfTokens({ cacheRead: 1_000 })).toEqual({ value: 0.00005 });
+  expect(chargeOfTokens({ input: 1_000, output: 0 })).toEqual({ value: 0.001 });
+}
+
+test('a usage of all zeros is no usage reported', aUsageOfAllZerosIsAlsoNoUsage);
+
 function maxTokensDecidesTheRefusal() {
   // Which is why it is a budget input rather than a truncation setting.
-  const modest = admit(MODEST_OUTPUT, PART_SPENT, terra, PEAK);
-  const atCeilingOfOutput = admit(CEILING_OUTPUT, PART_SPENT, terra, PEAK);
+  const modest = admit(MODEST_OUTPUT, PART_SPENT, TERRA, PEAK);
+  const atCeilingOfOutput = admit(CEILING_OUTPUT, PART_SPENT, TERRA, PEAK);
   expect(Result.isSuccess(modest)).toBe(true);
   expect(reported(atCeilingOfOutput)).toEqual({ code: REFUSAL.perRun });
 }
@@ -182,7 +240,7 @@ test(
 );
 
 function aRefusalChargesNothing() {
-  const outcome = admit(ADR_0004_BUDGET, NEARLY_SPENT, terra, PEAK);
+  const outcome = admit(ADR_0004_BUDGET, NEARLY_SPENT, TERRA, PEAK);
   expect(reported(outcome)).toEqual({ code: REFUSAL.perRun });
   // Nothing in this module can charge the ledger except `record`, and `admit`
   // does not call it. The refusal costs nothing because no call was made.
@@ -194,28 +252,49 @@ test('a refusal leaves the ledger untouched', aRefusalChargesNothing);
 // --- the spending path ------------------------------------------------------
 
 function aCallWithinBudgetIsAdmitted() {
-  const outcome = admit(ADR_0004_BUDGET, OPENING_STATE, terra, PEAK);
+  const outcome = admit(ADR_0004_BUDGET, OPENING_STATE, TERRA, PEAK);
   expect(reported(outcome)).toEqual({ value: CEILING_AT_PEAK });
 }
 
 test('a call within both caps is admitted and reports its ceiling', aCallWithinBudgetIsAdmitted);
 
-function aReconciledCostIsCharged() {
-  const sample = priced(SAMPLE_TOKENS, SAMPLE_PRICE);
-  const outcome = reconcile(terra, sample);
+function reportedTokensArePricedByTheTable() {
+  const sample = priced(SAMPLE_TOKENS, 0);
+  expect(priceFromTable(terra, sample)).toBeCloseTo(SAMPLE_PRICE, 10);
+  expect(chargeOf(sample)).toEqual({ value: priceFromTable(terra, sample) });
+}
+
+test("the provider's reported tokens are priced by the table", reportedTokensArePricedByTheTable);
+
+/**
+ * The correction ADR-0004's third amendment records, asserted rather than
+ * described. The provider's own `cost` is not consulted at all: OpenAI reports
+ * no money, and the `usage.cost` a provider library hands back is that library
+ * applying the rates on its model object — which this repository supplies. A
+ * comparison against it would compare the table against itself and pass.
+ */
+function theProvidersOwnCostClaimIsIgnored() {
+  const absurd = priced(SAMPLE_TOKENS, 9_999);
+  const silent = priced(SAMPLE_TOKENS, 0);
+  expect(chargeOf(absurd)).toEqual(chargeOf(silent));
+  expect(chargeOf(absurd)).toEqual({ value: SAMPLE_PRICE });
+}
+
+test("the provider's own cost claim changes nothing", theProvidersOwnCostClaimIsIgnored);
+
+function aChargeHitsBothLedgers() {
+  const sample = priced(SAMPLE_TOKENS, 0);
+  const outcome = chargeFor(terra, sample);
   const amount = Result.getOrElse(outcome, () => Number.NaN);
   expect(amount).toBeCloseTo(SAMPLE_PRICE, 10);
-  expect(record(OPENING_STATE, amount)).toEqual({ run: 0.28, total: 0.28, calls: 1 });
+  expect(record(OPENING_STATE, amount)).toEqual({
+    run: 0.28,
+    total: 0.28,
+    calls: 1,
+  });
 }
 
-test('a reconciled cost is charged to the run and the total together', aReconciledCostIsCharged);
-
-function roundingIsNotADisagreement() {
-  const sample = priced(SAMPLE_TOKENS, 0.2801);
-  expect(reconciles(sample)).toBe(true);
-}
-
-test('rounding does not read as a price disagreement', roundingIsNotADisagreement);
+test('a charge is applied to the run and the total together', aChargeHitsBothLedgers);
 
 function aNewRunKeepsTheTotal() {
   const after = record(state({ run: 3, total: 11, calls: 40 }), 1);
@@ -241,7 +320,7 @@ function spend(budget: Budget, from: LedgerState, charge: (ceiling: number) => n
   let ledger = from;
   let stopped: BudgetRefused['code'] | undefined;
   while (stopped === undefined && ledger.calls < 1_000) {
-    const outcome = admit(budget, ledger, terra, PEAK);
+    const outcome = admit(budget, ledger, TERRA, PEAK);
     stopped = Result.match(outcome, {
       onFailure: (error) => error.code,
       onSuccess: (ceiling) => {
@@ -314,6 +393,9 @@ function isAProviderAndModelKey(key: string) {
 function pinnedPriceCarriesItsProvenance(entry: (typeof PRICE_TABLE)[string]) {
   expect(entry.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(entry.source.length).toBeGreaterThan(0);
+  // A model with no stated ceiling would be priced by this table at every
+  // context size, which is the thing `TierUnpriced` exists to refuse.
+  expect(entry.pricedUpTo).toBeGreaterThan(0);
   Object.values(entry.rates).forEach(isAPositiveRate);
 }
 
@@ -325,8 +407,7 @@ function everyPinnedPriceIsAttributed() {
 test('every pinned price carries where and when it was verified', everyPinnedPriceIsAttributed);
 
 function theChosenModelIsPricedAsRecorded() {
-  expect(lookupOf(MODEL.provider, MODEL.id)).toEqual({ value: PRICE_TABLE[MODEL.key] });
-  expect(PRICE_TABLE[MODEL.key]?.rates).toEqual(terra);
+  expect(lookupOf(MODEL.provider, MODEL.id)).toEqual({ value: TERRA });
 }
 
 test('the chosen model is priced as the decision recorded it', theChosenModelIsPricedAsRecorded);

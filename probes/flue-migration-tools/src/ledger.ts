@@ -6,10 +6,20 @@ import { Data, Match, Result } from 'effect';
  * [ADR-0004](../../../docs/decisions/0004-model-budget-hard-stop.md).
  *
  * This module is pure: no filesystem, no platform, no provider. It owns the
- * price table, decides whether a call may be made before it is made, and
- * reconciles what the provider says it cost against what this table says it
- * should have cost. Nothing here calls a model. The refusal path exists and is
- * tested before any spending path, which is the ADR's first constraint.
+ * price table, decides whether a call may be made before it is made, and prices
+ * what a completed call actually used. Nothing here calls a model. The refusal
+ * path exists and is tested before any spending path, which is the ADR's first
+ * constraint.
+ *
+ * **Where each number comes from.** The token counts are the provider's: they
+ * arrive on the wire and are the only part of a call's cost this repository
+ * does not decide. The dollars are ours, from the table below. The ADR's third
+ * amendment records why it has to be that way round — OpenAI reports no money,
+ * and the `usage.cost` a provider library hands back is that library applying
+ * whatever rates its model object carries, which here are the rates we gave it.
+ * The independent check on the table itself lives in
+ * [`catalog.ts`](./catalog.ts), compares it against the dependency's own
+ * catalog, and runs before the call rather than after.
  */
 
 export class BudgetRefused extends Data.TaggedError('BudgetRefused')<{
@@ -20,10 +30,10 @@ export class BudgetRefused extends Data.TaggedError('BudgetRefused')<{
     | 'TotalExceeded'
     /** No pinned price for this model, so its cost cannot be bounded. */
     | 'UnknownModel'
-    /** The provider's reported cost disagrees with the pinned table. */
+    /** The pinned table and the dependency's own catalog disagree on a rate. */
     | 'PriceMismatch'
-    /** The provider reported tokens but priced them at nothing. */
-    | 'CostUnpriced'
+    /** The call's input is larger than the range these rates were read for. */
+    | 'TierUnpriced'
     /** The provider reported no usage, so the run cannot be accounted for. */
     | 'UsageUnreported';
 }> {}
@@ -44,6 +54,16 @@ export type TokenRates = Readonly<{
 
 export type PricedModel = Readonly<{
   rates: TokenRates;
+  /**
+   * The largest input, in tokens, these rates were read for.
+   *
+   * The table carries one tier per model. Above this figure the vendor charges
+   * something else, so the rates stop describing the price and `admit` refuses
+   * rather than pricing the call wrong. This is checked before the call, where
+   * a refusal is free; the cross-check it replaces could only have caught the
+   * same thing afterwards, and on this stack could not have caught it at all.
+   */
+  pricedUpTo: number;
   /** When these rates were last read from the vendor's own published prices. */
   verifiedOn: string;
   source: string;
@@ -56,46 +76,71 @@ const SOURCE = {
 } as const;
 
 /**
+ * The input ceiling each vendor's standard rates were read against.
+ *
+ * OpenAI publishes a long-context tier beginning above 272K input tokens, which
+ * `pi-ai`'s own catalog corroborates: every `gpt-6` entry in it carries a tier
+ * at `inputTokensAbove: 272000`. The Anthropic figure is where the 2026-11-24
+ * reading stopped rather than a published boundary — those entries are in the
+ * table for completeness and this slice does not call them.
+ */
+const PRICED_UP_TO = {
+  openaiShortContext: 272_000,
+  anthropicAsRead: 200_000,
+} as const;
+
+/**
  * Prices pinned here rather than read from a dependency, which is the whole
  * point: `pi-ai` 1.3.0 bundles its own catalogs, and on 2026-12-14 its OpenAI
- * catalog was a full generation stale — it still listed `gpt-5.3-codex`,
- * `gpt-5-mini` and `gpt-5-nano`, none of which OpenAI sells. A pinned
- * dependency moves silently on a bump; this table does not move without a diff.
+ * catalog both listed models OpenAI no longer sells (`gpt-5.3-codex`,
+ * `gpt-5-mini`, `gpt-5-nano`) and was missing the three newest it does
+ * (`gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra`) — including the one this
+ * slice will call. A pinned dependency moves silently on a bump; this table
+ * does not move without a diff.
  *
- * OpenAI rates are standard speed at short context. Their long-context tier
- * begins above 272K input tokens, which this table does not carry, so a run
- * that crosses it reconciles as a `PriceMismatch` rather than being silently
- * priced wrong. That is the intended behaviour: the table no longer describes
- * the price, so the ledger stops.
+ * Where the dependency does carry a model, [`catalog.ts`](./catalog.ts)
+ * compares the two and refuses on a disagreement. On 2026-12-14 the three
+ * entries it carries — `gpt-6-luna`, `claude-opus-5-5`, `claude-sonnet-5-5` —
+ * all agree to the cent.
+ *
+ * OpenAI rates are standard speed at short context. A call whose input crosses
+ * `pricedUpTo` is refused before it is made, because above that figure this
+ * table no longer describes the price.
  */
 export const PRICE_TABLE: Readonly<Record<string, PricedModel>> = {
   'openai/gpt-6.1-terra': {
     rates: { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
+    pricedUpTo: PRICED_UP_TO.openaiShortContext,
     verifiedOn: '2026-12-14',
     source: SOURCE.openai,
   },
   'openai/gpt-6.2-sol': {
     rates: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+    pricedUpTo: PRICED_UP_TO.openaiShortContext,
     verifiedOn: '2026-12-14',
     source: SOURCE.openai,
   },
   'openai/gpt-6.3-astra': {
     rates: { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+    pricedUpTo: PRICED_UP_TO.openaiShortContext,
     verifiedOn: '2026-12-14',
     source: SOURCE.openai,
   },
   'openai/gpt-6-luna': {
     rates: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+    pricedUpTo: PRICED_UP_TO.openaiShortContext,
     verifiedOn: '2026-12-14',
     source: SOURCE.openai,
   },
   'anthropic/claude-opus-5-5': {
     rates: { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+    pricedUpTo: PRICED_UP_TO.anthropicAsRead,
     verifiedOn: '2026-11-24',
     source: SOURCE.anthropic,
   },
   'anthropic/claude-sonnet-5-5': {
     rates: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+    pricedUpTo: PRICED_UP_TO.anthropicAsRead,
     verifiedOn: '2026-11-24',
     source: SOURCE.anthropic,
   },
@@ -120,7 +165,11 @@ export type Budget = Readonly<{
  * recorded attempt plus retries — and explicitly not for running an
  * organization: a sweep of all 26 repositories models well past it.
  */
-export const ADR_0004_BUDGET: Budget = { perRun: 8, total: 25, maxTokens: 8192 };
+export const ADR_0004_BUDGET: Budget = {
+  perRun: 8,
+  total: 25,
+  maxTokens: 8192,
+};
 
 /**
  * Whether a provider has a budget in front of it.
@@ -138,9 +187,9 @@ export type BudgetChoice = Data.TaggedEnum<{
 export const BudgetChoice = Data.taggedEnum<BudgetChoice>();
 
 export type LedgerState = Readonly<{
-  /** Dollars reconciled in this run so far. */
+  /** Dollars charged in this run so far. */
   run: number;
-  /** Dollars reconciled across every run so far. */
+  /** Dollars charged across every run so far. */
   total: number;
   calls: number;
 }>;
@@ -148,15 +197,6 @@ export type LedgerState = Readonly<{
 export const OPENING_STATE: LedgerState = { run: 0, total: 0, calls: 0 };
 
 const PER_MILLION = 1_000_000;
-
-/**
- * How far the provider's own cost may sit from this table before the ledger
- * stops. The check is for a *price* disagreement, not for arithmetic drift, so
- * the tolerance is relative and the floor only keeps a near-zero expectation
- * from being compared against zero.
- */
-const RECONCILE_TOLERANCE = 0.01;
-const RECONCILE_FLOOR = 1e-9;
 
 function refuse<A>(valid: boolean, code: BudgetRefused['code'], value: () => A) {
   const outcome = Match.value(valid).pipe(
@@ -214,20 +254,24 @@ export function worstCase(rates: TokenRates, contextTokens: number, maxTokens: n
  * provider is never reached: the run stops here rather than spending and then
  * discovering it should not have.
  *
- * Both caps are checked. The per-run cap bounds one attempt; the total bounds
- * every attempt between them, so a loop of individually affordable runs cannot
- * walk past it.
+ * Three questions in order. First, whether these rates describe this call at
+ * all — above `pricedUpTo` the vendor charges another tier and the arithmetic
+ * below would be answering the wrong question, so it is not run. Then both
+ * caps: the per-run cap bounds one attempt, and the total bounds every attempt
+ * between them, so a loop of individually affordable runs cannot walk past it.
  */
 export function admit(
   budget: Budget,
   state: LedgerState,
-  rates: TokenRates,
+  priced: PricedModel,
   contextTokens: number,
 ) {
-  const ceiling = worstCase(rates, contextTokens, budget.maxTokens);
+  const ceiling = worstCase(priced.rates, contextTokens, budget.maxTokens);
+  const withinTier = contextTokens <= priced.pricedUpTo;
   const withinRun = state.run + ceiling <= budget.perRun;
   const withinTotal = state.total + ceiling <= budget.total;
-  const run = refuse(withinRun, 'PerRunExceeded', () => ceiling);
+  const tier = refuse(withinTier, 'TierUnpriced', () => ceiling);
+  const run = Result.flatMap(tier, () => refuse(withinRun, 'PerRunExceeded', () => ceiling));
   const both = Result.flatMap(run, () => refuse(withinTotal, 'TotalExceeded', () => ceiling));
   return both;
 }
@@ -242,44 +286,53 @@ export function priceFromTable(rates: TokenRates, usage: Usage) {
 }
 
 /**
- * Reconcile the provider's own reported cost against this table, and return the
- * amount to charge the ledger.
+ * Tokens the provider says it read, however it charged for them.
  *
- * A disagreement is a refusal, not a correction. If the two do not match then
- * one of them is wrong about what a token costs, and the ledger does not know
- * which — so it cannot know what the run has spent, and a cap it cannot measure
- * is not a cap. Taking the lower figure, or trusting the provider, would quietly
- * discard the only check that catches a stale price.
- *
- * A provider that reports no usage at all is the same problem arriving earlier:
- * there is nothing to reconcile and nothing to charge, so the run stops.
+ * A call that reached a provider sent it a transcript, so a completed call that
+ * read none of it has not been accounted for. Output tokens are not part of
+ * this: a model that answers with nothing at all is unusual, not unaccounted
+ * for.
  */
-export function reconcile(rates: TokenRates, usage: Usage | undefined) {
-  function compare(reported: Usage) {
-    const expected = priceFromTable(rates, reported);
-    const difference = Math.abs(reported.cost.total - expected);
-    const allowed = Math.max(RECONCILE_FLOOR, expected * RECONCILE_TOLERANCE);
-    // A provider that counts tokens but prices them at nothing is separated out
-    // from one that prices them differently. Both refuse — the table and the
-    // provider cannot both be right, and the ledger does not get to pick — but
-    // they are different facts, and only one of them means the provider does no
-    // pricing at all. `fauxProvider` is the second kind, which is why the
-    // positive side of this check cannot be exercised without a real provider.
-    const unpriced = reported.cost.total === 0 && expected > allowed;
-    const priced = refuse(!unpriced, 'CostUnpriced', () => expected);
-    const agrees = Result.flatMap(priced, () =>
-      refuse(difference <= allowed, 'PriceMismatch', () => expected),
-    );
-    return agrees;
-  }
-  const present = refuse(usage !== undefined, 'UsageUnreported', () => usage as Usage);
-  const reconciled = Result.flatMap(present, compare);
-  return reconciled;
+function inputTokensIn(usage: Usage) {
+  return usage.input + usage.cacheRead + usage.cacheWrite;
 }
 
-/** Charge a reconciled amount. The only way spend enters the ledger. */
+/**
+ * What to charge the ledger for a completed call.
+ *
+ * The provider's reported token counts, priced by this table. It does not
+ * compare itself against the provider's own `usage.cost`, and the name says
+ * `charge` rather than `reconcile` because nothing here reconciles anything:
+ * ADR-0004's third amendment records why that comparison is unavailable, and a
+ * function that performed it would return a tautology under a reassuring name.
+ *
+ * Two ways a call goes unaccounted for, and both stop the run rather than
+ * charging zero. A provider that reports no usage leaves nothing to price. A
+ * provider that reports a usage of all zeros is the same fact wearing a number:
+ * a provider library builds an error response that way — `pi-ai` does, when a
+ * response fails mid-stream — and a call that failed still reached the provider
+ * and may still be billed. Charging $0 for it would let a run of failures
+ * continue for nothing against a cap that cannot see them.
+ */
+export function chargeFor(rates: TokenRates, usage: Usage | undefined) {
+  function accountedFor(reported: Usage) {
+    const priced = refuse(inputTokensIn(reported) > 0, 'UsageUnreported', () =>
+      priceFromTable(rates, reported),
+    );
+    return priced;
+  }
+  const present = refuse(usage !== undefined, 'UsageUnreported', () => usage as Usage);
+  const amount = Result.flatMap(present, accountedFor);
+  return amount;
+}
+
+/** Charge an amount. The only way spend enters the ledger. */
 export function record(state: LedgerState, dollars: number): LedgerState {
-  return { run: state.run + dollars, total: state.total + dollars, calls: state.calls + 1 };
+  return {
+    run: state.run + dollars,
+    total: state.total + dollars,
+    calls: state.calls + 1,
+  };
 }
 
 /** Begin a new run against the same total. */

@@ -119,6 +119,15 @@ provider is touched, and every test for it asserts the provider's own call count
 never moved. Slice 3's first call takes `gpt-6.1-terra` through a direct OpenAI
 key, which remains its own gate.
 
+**Corrected 2026-12-14.** The cross-check against the provider's reported
+`usage.cost` was built and was vacuous: OpenAI reports token counts and no money,
+and `pi-ai` fills that field in from the rates on the model object, which this
+repository supplies. ADR-0004's third amendment withdraws it and replaces it with
+three checks — the pinned table against the dependency's own bundled catalog, the
+tier boundary, and whether the provider accounted for the call at all — two of
+them before the call rather than after. The hard stop itself is unaffected. No
+offline check reaches what the vendor billed, and none now claims to.
+
 ## The provider boundary
 
 Our probe runs a faux provider. The vendored substrate bundles only

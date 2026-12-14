@@ -19,6 +19,9 @@ tasks:
   budget:
     command: bun --no-env-file --no-install test tests/budget.test.ts --timeout 20000
     options: { cache: false, retryCount: 0, envFile: false }
+  catalog:
+    command: bun --no-env-file --no-install test tests/catalog.test.ts
+    options: { cache: false, retryCount: 0, envFile: false }
   typecheck:
     command: bun --bun --no-env-file --no-install run typecheck
     options: { cache: false, retryCount: 0, envFile: false }
