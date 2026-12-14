@@ -122,7 +122,15 @@ Substitute those two steps; keep the scope, evidence and acceptance requirements
       anywhere, the recorded $0.13 per candidate being the vendored substrate's
       container cost, not model spend. See
       [the design](superpowers/specs/2026-11-23-flue-patch-generation-design.md)
-      for the three gaps and the decisions they need.
+      for the three gaps and the decisions they need. Two of the three are now
+      closed by decision: the tool surface and its check output by
+      [ADR-0003](decisions/0003-bounded-redacted-check-output.md), built and
+      merged on 2026-11-24, and the model budget by
+      [ADR-0004](decisions/0004-model-budget-hard-stop.md) on 2026-12-13 at $8 per
+      run and $25 in total, the total sized for one recorded attempt and not for
+      running the organization. The item stays open: the budget is a number and a
+      mechanism, not a provider call, and the provider boundary — gateway or a
+      direct key — is still undecided and a separate gate either way.
 - [x] Freeze a scope-valid patch and independently rerun the baseline contract.
       Substituted for the pilot: the patch is frozen at `d30bbf5a` and the verdict
       comes from the target repository's own CI, base against candidate under the

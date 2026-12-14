@@ -14,9 +14,9 @@ Start at the [README](../README.md) for what Ceirean is, the
 | Where                                      | Count                    | What it is                                                                                                            |
 | ------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | [`architecture/`](architecture/README.md)  | 1 model, 6 views         | The LikeC4 source and its rendered views. The source is authoritative; the images are derived                         |
-| [`decisions/`](decisions/)                 | 2                        | Accepted ADRs, numbered. A consequential choice, its alternatives and its consequences                                |
+| [`decisions/`](decisions/)                 | 4                        | Accepted ADRs, numbered. A consequential choice, its alternatives and its consequences                                |
 | [`roadmap.md`](roadmap.md)                 | 1                        | The active delivery map. Checkboxes record evidence, not permission to execute                                        |
-| [`superpowers/specs/`](superpowers/specs/) | 15                       | Approved designs. What a slice should do, agreed before it is built                                                   |
+| [`superpowers/specs/`](superpowers/specs/) | 16                       | Approved designs. What a slice should do, agreed before it is built                                                   |
 | [`superpowers/plans/`](superpowers/plans/) | 34                       | Approved implementation plans. An ordered task list with its acceptance checks                                        |
 | [`assessments/`](assessments/)             | 36                       | What was measured when work finished — and, equally, what it does not qualify                                         |
 | [`evidence/`](evidence/)                   | 36 records, 54 artifacts | Run records bound to an exact revision: markdown in 8 subject directories, with the logs, JSON and archives they cite |
