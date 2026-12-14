@@ -78,6 +78,20 @@ not scaffold empty production packages. Evidence tasks run uncached with no
 automatic retries, and Moon is neither Ceirean's durable run coordinator nor its
 container security boundary.
 
+Every project directory carries its own README. Six of them answer something the
+tree's single line cannot: [`packages/domain/`](packages/domain/README.md), for
+what a pure decision is allowed to conclude and what it structurally cannot;
+[`packages/engine/`](packages/engine/README.md), for the ports it declares and
+why it implements none of them;
+[`probes/bun-effect-flue/`](probes/bun-effect-flue/README.md), for why its Moon
+project is called `probe` and what its four phases proved;
+[`probes/github-admission/`](probes/github-admission/README.md), for the
+dependency gate that was refused before the current repair was approved;
+[`probes/factory-binding/`](probes/factory-binding/README.md), for why it is the
+only project with no tests at all; and
+[`vendor/factory/`](vendor/factory/README.md), for the two rules that keep
+vendored upstream source from quietly becoming a fork.
+
 ## Architecture
 
 [`docs/architecture/ceirean.c4`](docs/architecture/ceirean.c4) is the current
