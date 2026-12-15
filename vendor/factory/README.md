@@ -23,10 +23,14 @@ Two rules make this vendoring rather than a fork:
 - **Never run `oxfmt` or `oxlint --fix` over this directory.** Factory uses tabs
   and this repository does not; a reformat would destroy every hunk in the
   series. `vendor/**` is excluded in `.oxfmtrc.json` and `oxlint.config.ts` for
-  that reason, and the markdown link check skips `vendor/` for the same one.
+  that reason.
 
 `README.md`, `PROVENANCE.md`, `moon.yml`, `package.json` and `tsconfig.json` are
 ours and may be edited normally. Everything under `src/` and `tests/` is not.
+This file and [`PROVENANCE.md`](PROVENANCE.md) are therefore the two documents
+under `vendor/` that the [markdown link check](../../tools/links/check.ts)
+reads; any other markdown here would be upstream's, and a broken link in it
+could be repaired only by breaking the first rule above.
 
 ## Tests
 
