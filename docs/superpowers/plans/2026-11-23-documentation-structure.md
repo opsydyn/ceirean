@@ -136,3 +136,29 @@ Each task is its own pull request through the gate. No task in this plan authori
   markdown files with 695 references and all 530 internal ones resolving, every
   typecheck target clean and every test target passing. No source, test,
   threshold or workflow was touched. Tasks 3 and 4 not started.
+- 2026-12-15: Task 5 follow-up — the link check's `vendor/` skip narrowed. The
+  entry above records that `vendor/factory/README.md` is not covered by the
+  check, and the reason given there and in `check.ts` was oxfmt's and oxlint's:
+  that the links in a vendored file are upstream's. That reason did not apply.
+  `git ls-files 'vendor/**/*.md'` returns exactly `vendor/factory/PROVENANCE.md`
+  and `vendor/factory/README.md`, both of which this repository wrote, so the
+  exclusion protected no upstream document and only cost coverage of two of our
+  own. The rule is now `isChecked` in `scan.ts`, a pure function the boundary
+  filters with: markdown outside `vendor/` is checked, and inside it only a
+  `README.md` or `PROVENANCE.md` at a vendor project's root, which is where this
+  repository's documents sit because a vendored subtree keeps its upstream
+  paths. What was worth keeping is kept: a broken link in a file we do not own
+  could be repaired only by hand-editing vendored source, which `PROVENANCE.md`
+  forbids outright, so a finding there would be a red gate with no legitimate
+  fix. Proved both ways against the real tree — a deliberate broken link in
+  `vendor/factory/README.md` is now reported at its line and fails the run,
+  while a tracked `vendor/factory/docs/guide.md` carrying one is still not read
+  at all. The checked tree goes from 162 files, 695 references and 530 resolved
+  to 164, 706 and 539: the two vendored documents, plus the two links this
+  change adds to `vendor/factory/README.md` in place of the sentence that stated
+  the old behaviour. `scan.test.ts` goes from 19 tests to 23, the file-selection
+  rule having had none before, because it lived in the one untested function.
+  Nothing was relaxed: no rule disabled, no job changed, and `vendor/**` stays
+  excluded from oxfmt and oxlint, whose reason — that a reformat would destroy
+  every hunk in the patch series — this does not touch. Tasks 3 and 4 not
+  started.

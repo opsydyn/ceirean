@@ -284,6 +284,33 @@ function findingFor(
 }
 
 /**
+ * The documents this repository writes at the root of a vendor directory,
+ * beside the source it vendored: its own README, and the provenance record
+ * that states where that source came from.
+ */
+const VENDOR_DOCUMENTS: ReadonlySet<string> = new Set(['README.md', 'PROVENANCE.md']);
+
+/**
+ * Whether a tracked markdown file is this repository's to check.
+ *
+ * Everything outside `vendor/` is. Inside it, only the documents this
+ * repository wrote are: a link in a file we do not own could be repaired only
+ * by hand-editing vendored source, which `vendor/factory/PROVENANCE.md`
+ * forbids outright, so a finding there would be a red gate with no legitimate
+ * fix. The rule is by position rather than by provenance, which the checker
+ * cannot read: a vendored subtree keeps its upstream paths, so our two
+ * documents sit at the vendor project root and upstream's markdown does not.
+ */
+export function isChecked(path: string): boolean {
+  if (!path.startsWith('vendor/')) {
+    return true;
+  }
+  const segments = path.split('/');
+  const document = segments.length === 3 ? segments[2] : undefined;
+  return document !== undefined && VENDOR_DOCUMENTS.has(document);
+}
+
+/**
  * Check every reference in the given markdown files against the repository.
  *
  * It is total: a file that cannot be read contributes no references rather than

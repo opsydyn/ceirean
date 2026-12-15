@@ -22,9 +22,14 @@
  *   failed by a vendor's downtime. A dead external link is not caught here.
  * - **a fragment on a non-markdown target.** There is nothing offline to
  *   compare it against, so it is left alone rather than guessed at.
- * - **`vendor/`.** Vendored upstream source, excluded for the reason oxlint and
- *   oxfmt exclude it: its links are upstream's, and repairing them here would
- *   be an edit to source we do not own.
+ * - **vendored upstream markdown.** A markdown file under `vendor/` is
+ *   upstream's unless it is one of the documents this repository writes at a
+ *   vendor project's root — its `README.md` and its `PROVENANCE.md` — and those
+ *   two are checked like any other. A broken link in a file we do not own could
+ *   be repaired only by hand-editing vendored source, which
+ *   `vendor/factory/PROVENANCE.md` forbids, so the gate would be red with no
+ *   legitimate fix. This is not the reason oxfmt and oxlint skip the directory;
+ *   theirs is that a reformat would destroy the patch series.
  *
  * It refuses when it finds no references at all, for the reason the test matrix
  * refuses an empty target list: a check that passes by finding nothing to do is
@@ -37,7 +42,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { check, type Finding, type Report, type Tree } from './scan.ts';
+import { check, type Finding, isChecked, type Report, type Tree } from './scan.ts';
 
 const EXPLANATION: Readonly<Record<Finding['reason'], string>> = {
   missing: 'names nothing in the repository',
@@ -59,16 +64,17 @@ function repositoryRoot(): string {
 }
 
 /**
- * Tracked markdown, read from `git` rather than walked, so the check covers
- * exactly what the repository carries: an untracked scratch file cannot fail a
- * local run and then pass in CI, and an ignored one is not read at all.
+ * Tracked markdown this repository owns, read from `git` rather than walked, so
+ * the check covers exactly what the repository carries: an untracked scratch
+ * file cannot fail a local run and then pass in CI, and an ignored one is not
+ * read at all. `isChecked` holds which of it is ours.
  */
 function trackedMarkdown(root: string): ReadonlyArray<string> {
   const listed = run(root, ['ls-files', '-z', '--', '*.md']);
   const paths = listed.split('\0').filter((path) => path.length > 0);
   // Deduplicated because `ls-files` prints a path once per stage while a merge
   // is unresolved, and reading one document twice would double its findings.
-  return [...new Set(paths)].filter((path) => !path.startsWith('vendor/')).sort();
+  return [...new Set(paths)].filter(isChecked).sort();
 }
 
 function treeAt(root: string): Tree {

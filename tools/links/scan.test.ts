@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { anchorsIn, check, referencesIn, slugFor, type Tree } from './scan.ts';
+import { anchorsIn, check, isChecked, referencesIn, slugFor, type Tree } from './scan.ts';
 
 /**
  * The rules the gate's link check applies.
@@ -263,3 +263,40 @@ function aRepositoryWithNoReferencesReportsNone() {
 }
 
 test('a repository with no references reports none', aRepositoryWithNoReferencesReportsNone);
+
+function ordinaryMarkdownIsChecked() {
+  expect(isChecked('README.md')).toBe(true);
+  expect(isChecked('docs/assessments/qualification-gate.md')).toBe(true);
+  expect(isChecked('packages/domain/README.md')).toBe(true);
+}
+
+test('markdown outside a vendor directory is checked', ordinaryMarkdownIsChecked);
+
+function ourVendorDocumentsAreChecked() {
+  // These two are ours: we wrote them beside the vendored source, so a broken
+  // link in either is ours to fix and the gate should say so.
+  expect(isChecked('vendor/factory/README.md')).toBe(true);
+  expect(isChecked('vendor/factory/PROVENANCE.md')).toBe(true);
+}
+
+test("a vendor directory's own README and provenance are checked", ourVendorDocumentsAreChecked);
+
+function vendoredMarkdownIsNotChecked() {
+  // Anything else under `vendor/` keeps its upstream path, so it is upstream's.
+  // A finding there could be repaired only by hand-editing vendored source.
+  expect(isChecked('vendor/factory/docs/getting-started.md')).toBe(false);
+  expect(isChecked('vendor/factory/src/README.md')).toBe(false);
+  expect(isChecked('vendor/factory/CHANGELOG.md')).toBe(false);
+  expect(isChecked('vendor/README.md')).toBe(false);
+}
+
+test('vendored upstream markdown is not checked', vendoredMarkdownIsNotChecked);
+
+function onlyTheVendorDirectoryIsExcluded() {
+  // The rule is a path prefix, not a word: a document *about* vendoring is an
+  // ordinary document.
+  expect(isChecked('docs/assessments/vendoring-factory.md')).toBe(true);
+  expect(isChecked('packages/vendor-notes/CHANGELOG.md')).toBe(true);
+}
+
+test('a path that merely mentions vendoring is checked', onlyTheVendorDirectoryIsExcluded);
