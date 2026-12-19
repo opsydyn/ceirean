@@ -60,9 +60,9 @@ Thirty-six assessments and thirty-six evidence records across eight subjects, wi
 
 Several records describe behaviour the 2026-11-23 CI work changed. `docs/assessments/offline-executor-inputs.md` states that the preparation CLI uses macOS tar options and `/private/tmp` and is not a portable Linux builder entrypoint; both were fixed. Per the constraint above this is a new record, not an edit.
 
-- [ ] Identify every record whose stated limits the gate work invalidated, by reading them rather than by searching for keywords.
-- [ ] Write one dated assessment recording what now runs on Linux, what the thirteen test targets cover, what the gate does not qualify, and which records it supersedes.
-- [ ] Note that `packages/migration-storage` is host-gated to macOS by policy and that this is a deliberate exclusion, not a pending port.
+- [x] Identify every record whose stated limits the gate work invalidated, by reading them rather than by searching for keywords.
+- [x] Write one dated assessment recording what now runs on Linux, what the thirteen test targets cover, what the gate does not qualify, and which records it supersedes.
+- [x] Note that `packages/migration-storage` is host-gated to macOS by policy and that this is a deliberate exclusion, not a pending port.
 
 ## Task 5: Enforce The Structure In The Gate
 
@@ -201,3 +201,52 @@ Each task is its own pull request through the gate. No task in this plan authori
   failures. oxfmt reformatted the three markdown tables' separator rows and
   padding only, 23 lines against 23 separator rows, with no content change. No
   source, test, threshold or workflow was touched. Task 4 not started.
+- 2026-12-19: Task 4 complete, and with it the plan. The record is
+  `docs/assessments/ci-gate-coverage-20261219.md`, measured against `main` at
+  `9aaac9c` from the gate's own run 49500841947 on that revision rather than
+  from a local re-run, so the Linux figures are the gate's and not a laptop's:
+  2,429 tests across 193 files, 2,321 passed, 108 skipped, none failed, over 15
+  test targets and 16 typecheck targets. This task's text says thirteen test
+  targets; the record states 15 and points at the 2026-12-14 entry for why.
+  Four records are narrowed in part and none withdrawn.
+  `offline-executor-inputs` is the one this task named, and its premise was
+  checked in the source rather than taken from the task: the tar invocation in
+  `source-payload.ts` now passes `--owner`/`--group` instead of libarchive's
+  `--uid`/`--uname`, with its own comment recording byte-identity under bsdtar
+  3.5.3 so no digest moved, and the `/private/tmp` literal is gone from that
+  probe in favour of requiring a root to equal its own `realPath`. The other
+  three are `local-effect-do`, whose Linux half no longer holds because
+  `cloudflare-ledger:test` is green on `ubuntu-24.04`; `bun-effect-flue-compatibility`,
+  whose Darwin-pinned combination now also runs as `probe:test` on Linux; and
+  the four hosted-executor slices, which are all the `cloudflare-executor`
+  probe. For those four the record declines to apportion which of that probe's
+  762 tests belongs to which slice, and says so, rather than implying more
+  coverage than it checked.
+  Two findings this task did not ask for. The gate inverted which host is
+  unverified: everything used to run only on a maintainer's macOS laptop, and
+  `ubuntu-24.04` is now the only host anything runs on automatically, so macOS
+  is the uncovered side. And the migration-storage exclusion is per-case, not
+  per-project as this task's text has it: `migration-storage:test` is green in
+  the gate covering 38 of 141 cases, the other 103 skipping through `hostTest`,
+  while `tests/paths.test.ts` is deliberately ungated and passes on Linux in
+  full. Those 103 take about 151 seconds on macOS against 377 milliseconds for
+  the 38 on Linux, and nothing automated covers them. The record states the
+  reason the source gives — the `/tmp` policy is the security boundary, and
+  relaxing it for a second host would trade a security property for a green
+  check — and contrasts it with the executor repair above, where the same
+  coupling was made portable because there it only located a directory. On a
+  second reading before merge, one half of that stated reason was withdrawn from
+  the record: `childInput`'s `/private/tmp/...` pattern is checkable and holds,
+  but under the `TestOwnedTemporary` policy the excluded-roots list is empty and
+  `/tmp/` is an accepted prefix, so the claim that `prepareMigrationPaths`
+  refuses a Linux `/tmp` root does not evidently apply to these cases; the `/tmp`
+  exclusions that exist are on the `Production` policy. The record now says which
+  half it confirmed and which it did not, and that what is established is only
+  that none of the 103 runs on Linux.
+  The record is indexed as its own subject in `docs/assessments/README.md`,
+  which goes to 37 records, as does the count in `docs/README.md`.
+  Verified on `docs/gate-supersession-assessment`: lint and format clean, 167
+  tracked markdown files with 843 references, 168 of them external, and all 675
+  internal ones resolving, 16 typecheck targets clean and 15 test targets passing with no
+  failures. No source, test, threshold or workflow was touched, and no dated
+  record was edited in place. All five tasks are now complete.
