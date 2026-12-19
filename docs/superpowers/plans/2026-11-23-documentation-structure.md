@@ -234,7 +234,15 @@ Each task is its own pull request through the gate. No task in this plan authori
   reason the source gives — the `/tmp` policy is the security boundary, and
   relaxing it for a second host would trade a security property for a green
   check — and contrasts it with the executor repair above, where the same
-  coupling was made portable because there it only located a directory.
+  coupling was made portable because there it only located a directory. On a
+  second reading before merge, one half of that stated reason was withdrawn from
+  the record: `childInput`'s `/private/tmp/...` pattern is checkable and holds,
+  but under the `TestOwnedTemporary` policy the excluded-roots list is empty and
+  `/tmp/` is an accepted prefix, so the claim that `prepareMigrationPaths`
+  refuses a Linux `/tmp` root does not evidently apply to these cases; the `/tmp`
+  exclusions that exist are on the `Production` policy. The record now says which
+  half it confirmed and which it did not, and that what is established is only
+  that none of the 103 runs on Linux.
   The record is indexed as its own subject in `docs/assessments/README.md`,
   which goes to 37 records, as does the count in `docs/README.md`.
   Verified on `docs/gate-supersession-assessment`: lint and format clean, 167

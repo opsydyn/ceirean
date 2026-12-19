@@ -161,11 +161,24 @@ per-project: `tests/fixtures.ts` exports a `hostTest` that skips when
 **not** gated, passing on Linux in full because the path policy it covers is
 portable.
 
-Two things pin those cases to macOS, and the source says neither is incidental.
-`prepareMigrationPaths` refuses a root under Linux's `/tmp` as `UnsafePath`, and
-the `childInput` schema requires a `/private/tmp/...` root. On macOS both hold
-because `fs.realPath` resolves the temporary directory back through the `/tmp`
-symlink; on Linux `/tmp` is real and neither does.
+What drives the skip is one line: `hostTest` is
+`test.skipIf(process.platform !== 'darwin')`, applied per case. `tests/fixtures.ts`
+gives two reasons for it — that `prepareMigrationPaths` refuses a root under
+Linux's `/tmp` as `UnsafePath`, and that the `childInput` schema requires a
+`/private/tmp/...` root — resting on `fs.realPath` resolving the temporary
+directory back through the `/tmp` symlink on macOS, where on Linux `/tmp` is
+real.
+
+The second reason is checkable and holds: `childInput` pins its root to
+`/^\/private\/tmp\/migration-task3-[a-zA-Z0-9]+$/`, which a Linux realpath
+cannot satisfy. The first was **not** confirmed for these cases. Under the
+`TestOwnedTemporary` policy the excluded-roots list in `src/paths.ts` is empty
+and `/tmp/` is among the accepted prefixes, so a Linux `/tmp` root appears to
+satisfy that policy rather than be refused by it; the `/tmp` exclusions that do
+exist are on the `Production` policy, which `tests/paths.test.ts` covers on
+Linux already. Whether every one of the 103 would fail on Linux, or only those
+that pass a root through `childInput`, is therefore not established here. What
+is established is that none of them runs there.
 
 The cases are skipped rather than relaxed, and the reason is the whole point:
 that policy exists to refuse unsafe state roots, and loosening it to satisfy a
