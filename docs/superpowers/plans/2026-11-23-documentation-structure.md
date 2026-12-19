@@ -50,9 +50,9 @@ Nine of fifteen projects document themselves; six do not, including both private
 
 Thirty-six assessments and thirty-six evidence records across eight subjects, with no way to tell which record is current for a subject or which superseded which. The indexes group by subject in reverse date order and mark the current record for each.
 
-- [ ] Build both indexes from the files themselves, reading each record's own stated subject and date.
-- [ ] Mark superseded records as superseded, naming the record that replaced them, without editing the records.
-- [ ] Name the subjects that have a design or plan but no assessment, so the gap is visible rather than implied.
+- [x] Build both indexes from the files themselves, reading each record's own stated subject and date.
+- [x] Mark superseded records as superseded, naming the record that replaced them, without editing the records.
+- [x] Name the subjects that have a design or plan but no assessment, so the gap is visible rather than implied.
 
 ## Task 4: Record What The CI Gate Superseded
 
@@ -162,3 +162,42 @@ Each task is its own pull request through the gate. No task in this plan authori
   excluded from oxfmt and oxlint, whose reason — that a reformat would destroy
   every hunk in the patch series — this does not touch. Tasks 3 and 4 not
   started.
+- 2026-12-19: Task 3 complete. `docs/assessments/README.md` groups the 36
+  assessments under 14 subjects, newest subject first, each row giving the
+  record, its date, what it measured and whether it is current. Supersession is
+  recorded only where a record states it in its own opening, which is the only
+  place this repository states it at document level: `github-admission` by the
+  repair, the repair's peer pin by the security repair, `frozen-linux-dependencies`
+  by the integrity-checked candidates, `hosted-executor-invocation` by the local
+  replay, `hosted-executor-preparation` by the offline inputs, and the
+  fallow/export/declaration cleanup chain in order. "Historical" appears
+  throughout the records to mark facts inside them, not whole documents, and the
+  index does not read those as supersession. No record was edited.
+  `docs/evidence/README.md` covers the 37 records and 54 artifacts. Three things
+  the directory listing does not show are now stated: markdown lives in 6 of the
+  8 subject directories, `github-admission-controls` and `github-admission-gates`
+  holding only logs (15 in five RED/green/red-repeat triples, and 11 install,
+  check, typecheck and test logs); 8 JSON artifacts sit at the top level, each
+  cited by exactly the record that produced it; and the three readonly-hosted
+  replay attempts were two aborts before a verified third.
+  The gap section names what has a plan or design and no assessment, by subject
+  rather than by file. Matching plan slugs against assessment slugs is not
+  evidence of coverage: of the three ambiguous pairs checked by hand — linux
+  cache qualification, readiness canary wiring, current baseline preparation —
+  not one assessment names its plan, so the index says they share a subject
+  without inferring a link. The real gaps are the 2026-10-27 to 2026-10-31
+  hosted-readiness sequence, which recorded results as evidence and never closed
+  with an assessment, and the operator, canary, cleanup-budget and
+  observer/transport plans, which have neither.
+  Two stale counts in `docs/README.md` were corrected against the repository:
+  plans 34 to 35, and evidence 36 records to 37, the latter also no longer
+  claiming markdown in all 8 subject directories. Both drifted as records were
+  added after that index was written, which is the failure its own Review Focus
+  2 warns about. The root README and `docs/README.md` now link both new indexes
+  in place of the bare directories.
+  Verified on `docs/assessment-evidence-indexes`: lint and format clean, 166
+  tracked markdown files with 830 references and all 663 internal ones
+  resolving, 16 typecheck targets clean and 15 test targets passing with no
+  failures. oxfmt reformatted the three markdown tables' separator rows and
+  padding only, 23 lines against 23 separator rows, with no content change. No
+  source, test, threshold or workflow was touched. Task 4 not started.

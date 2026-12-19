@@ -172,8 +172,8 @@ fail the gate. `oxfmt@0.73.0` owns formatting and `oxlint@1.88.0` owns linting.
 | [`docs/roadmap.md`](docs/roadmap.md)                 | The active delivery map                         | A slice is planned, delivered or parked         |
 | [`docs/superpowers/specs/`](docs/superpowers/specs/) | Approved designs, dated                         | A slice is designed before it is built          |
 | [`docs/superpowers/plans/`](docs/superpowers/plans/) | Approved implementation plans, dated            | A design becomes an ordered task list           |
-| [`docs/assessments/`](docs/assessments/)             | What was measured, and what it does not qualify | Work finishes and its limits need recording     |
-| [`docs/evidence/`](docs/evidence/)                   | Source-bound run records and receipts           | A run produces evidence worth citing            |
+| [`docs/assessments/`](docs/assessments/README.md)    | What was measured, and what it does not qualify | Work finishes and its limits need recording     |
+| [`docs/evidence/`](docs/evidence/README.md)          | Source-bound run records and receipts           | A run produces evidence worth citing            |
 | [`docs/runbooks/`](docs/runbooks/)                   | Operator procedures and approval worksheets     | A person has a sequence to follow               |
 
 The [documentation index](docs/README.md) describes each of these in full,
