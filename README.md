@@ -124,8 +124,12 @@ derived: when they and the model disagree, the model is right.
 
 Every pull request runs [the gate](.github/workflows/check.yml) — lint and
 format, the markdown link check, 16 typecheck targets, and 15 test targets as one
-job each so a single run reports every failure. `main` requires its aggregate
-`Gate` check and refuses direct pushes. The gate can also be run on demand:
+job each so a single run reports every failure. All of that runs on Linux. One
+further job runs `migration-storage:test` on macOS, because 103 of that target's
+141 cases open a ledger at an owned temporary root and are skipped off `darwin`;
+that job refuses a run in which they skipped, so it cannot pass by repeating
+what the Linux job already proved. `main` requires the aggregate `Gate` check
+and refuses direct pushes. The gate can also be run on demand:
 
 ```sh
 gh workflow run check.yml --ref main

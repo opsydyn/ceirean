@@ -146,25 +146,72 @@ jobs:
       - uses: ./.github/actions/setup
       - run: moon run ${{ matrix.target }}
 
+  # The one target whose answer depends on the host. `migration-storage:test` is
+  # green above covering 38 of its 141 cases; the other 103 open a ledger at an
+  # owned temporary root and `hostTest` skips them off `darwin`. Until this job
+  # they ran nowhere automatically — only when a maintainer happened to run the
+  # suite — so the gate was green on a target whose larger half it never touched.
+  #
+  # Only this target, and only here. Everything else in the suite is
+  # host-independent and already covered on Linux; repeating it on the slowest
+  # runner GitHub offers would buy nothing.
+  macos:
+    name: migration-storage on macOS
+    runs-on: macos-26
+    # The suite takes about 2m50s locally and one case alone runs for 49s. A
+    # runner is slower, so the job is given room — but the suite's own 180s
+    # per-test bound in `packages/migration-storage/moon.yml` is NOT relaxed to
+    # fit this runner. If that bound is exceeded here, the honest outcome is a
+    # red job and a decision, not a larger number.
+    timeout-minutes: 30
+    steps:
+      - name: Check out the candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: Moon's CI changed-files query needs a resolvable
+          # `origin/main`, which a shallow checkout does not provide.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Run the host-gated target
+        run: |
+          set -euo pipefail
+          moon run migration-storage:test 2>&1 | tee host-gated.log
+
+      # The point of this job is the 103 cases. A green run that skipped them
+      # would report exactly what the Linux job already reports, so refuse it,
+      # for the reason the target enumeration refuses an empty list.
+      - name: Refuse a run that skipped the cases this job exists for
+        run: |
+          set -euo pipefail
+          if grep -qE '[1-9][0-9]* skip$' host-gated.log; then
+            echo 'BLOCKED: cases were skipped on macOS; this job exists to run them.'
+            grep -E '[0-9]+ (pass|skip|fail)|Ran [0-9]+ tests' host-gated.log || true
+            exit 1
+          fi
+          grep -E '[0-9]+ pass|Ran [0-9]+ tests' host-gated.log
+
   # One stable context for branch protection to require. The matrix job names
   # change whenever a project is added or removed, so requiring them
   # individually would silently stop covering new ones; this job's name does
   # not change, and it fails unless every other job succeeded.
   gate:
     name: Gate
-    needs: [check, links, typecheck, test]
+    needs: [check, links, typecheck, test, macos]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - run: |
-          printf 'lint/format: %s\nlinks:       %s\ntypecheck:   %s\ntests:       %s\n' \
+          printf 'lint/format: %s\nlinks:       %s\ntypecheck:   %s\ntests:       %s\nmacos:       %s\n' \
             '${{ needs.check.result }}' '${{ needs.links.result }}' \
-            '${{ needs.typecheck.result }}' '${{ needs.test.result }}'
+            '${{ needs.typecheck.result }}' '${{ needs.test.result }}' \
+            '${{ needs.macos.result }}'
           if [ '${{ needs.check.result }}' != success ] \
             || [ '${{ needs.links.result }}' != success ] \
             || [ '${{ needs.typecheck.result }}' != success ] \
-            || [ '${{ needs.test.result }}' != success ]; then
+            || [ '${{ needs.test.result }}' != success ] \
+            || [ '${{ needs.macos.result }}' != success ]; then
             echo 'BLOCKED: at least one required job did not succeed.'
             exit 1
           fi
