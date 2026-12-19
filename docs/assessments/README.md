@@ -1,6 +1,6 @@
 # Assessments
 
-Thirty-six records of what was measured when a piece of work finished, and of
+Thirty-seven records of what was measured when a piece of work finished, and of
 what that measurement does not qualify. An assessment is not a design and not a
 plan: it reports a result that was obtained, so it is written after the work and
 is bound to the revision it names. None of the records here qualifies a
@@ -14,6 +14,15 @@ says what it said.
 Grouped by subject, newest subject first. **Current** marks the record to read
 first for that subject; it does not mean the others are wrong, only that they
 were overtaken.
+
+## The CI gate
+
+| Record                                                                          | Date       | What it measured                                                                                                             | Standing |
+| ------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- |
+| [What The CI Gate Covers, And What It Superseded](ci-gate-coverage-20261219.md) | 2026-12-19 | What the gate runs on `ubuntu-24.04`, the 2,429 tests its 15 targets ran at `9aaac9c`, and which earlier limits that narrows | Current  |
+
+It narrows four records in part and withdraws none, and it names the host the
+gate does not cover, which is now macOS.
 
 ## Factory substrate
 
@@ -69,10 +78,10 @@ activation is blocked; none was taken against a hosted executor.
 | [Trusted Executor Preparation](hosted-executor-preparation.md)            | 2026-10-24 | An offline recipe and contract harness — no built image, no populated cache                 | Superseded in part by the offline inputs above, which its own opening names as the follow-up |
 | [Local Effect / Durable Object Compatibility](local-effect-do.md)         | 2026-10-24 | Effect and the ledger policy running inside a SQLite-backed Durable Object on local workerd | Current                                                                                      |
 
-`offline-executor-inputs.md` is the record Task 4 of the documentation plan
-exists to supersede: it still states macOS tar options and `/private/tmp`, both
-of which the 2026-11-23 CI work fixed. Per the superseding rule that correction
-is a new record, not an edit to this one.
+`offline-executor-inputs.md` still states macOS tar options and `/private/tmp`
+as the reason its preparation CLI is not a portable Linux builder entrypoint.
+Both were repaired afterwards, and per the superseding rule that correction is
+[its own record](ci-gate-coverage-20261219.md) rather than an edit to this one.
 
 ## Container host readiness
 
@@ -177,7 +186,7 @@ closed with an assessment. Naming the gaps is the point of this section.
 | Plan or design                                                                                                                                                                                                                                                                                                                                                                                                                        | What it covers                                                       | What exists instead                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Flue Patch Generation](../superpowers/specs/2026-11-23-flue-patch-generation-design.md)                                                                                                                                                                                                                                                                                                                                              | The three gaps in giving Flue a restricted tool surface and a budget | Two closed by [ADR-0003](../decisions/0003-bounded-redacted-check-output.md) and [ADR-0004](../decisions/0004-model-budget-hard-stop.md); no model has been called, so there is nothing to assess |
-| [Documentation Structure](../superpowers/plans/2026-11-23-documentation-structure.md)                                                                                                                                                                                                                                                                                                                                                 | This restructure                                                     | In progress; its execution ledger is the record                                                                                                                                                   |
+| [Documentation Structure](../superpowers/plans/2026-11-23-documentation-structure.md)                                                                                                                                                                                                                                                                                                                                                 | This restructure                                                     | Its execution ledger, and [the CI gate record](ci-gate-coverage-20261219.md) that its Task 4 produced                                                                                             |
 | [Pinned Manifest Report](../superpowers/plans/2026-10-30-pinned-manifest-report.md) and [its design](../superpowers/specs/2026-10-30-pinned-manifest-report-design.md)                                                                                                                                                                                                                                                                | The pinned FoldKit manifest report                                   | [One evidence record](../evidence/manifest-report/baseline-1183e3c.md)                                                                                                                            |
 | [Current Linux Cache CI](../superpowers/plans/2026-10-31-current-linux-cache-ci.md) and [its design](../superpowers/specs/2026-10-31-current-linux-cache-ci-design.md)                                                                                                                                                                                                                                                                | Linux cache CI preparation                                           | [One evidence record](../evidence/current-baseline/current-ci-local-20261031.md)                                                                                                                  |
 | [Current closure and worker](../superpowers/plans/2026-10-30-current-closure-worker.md), [cache-only rehearsal](../superpowers/plans/2026-10-30-current-linux-cache.md), [generated-consumer metadata](../superpowers/plans/2026-10-30-current-npm-metadata.md), [offline cache composition](../superpowers/plans/2026-10-30-current-offline-cache.md), [sandboxed inputs](../superpowers/plans/2026-10-30-sandbox-current-inputs.md) | The five 2026-10-30 current-baseline slices                          | Evidence records under [`current-baseline/`](../evidence/README.md#current-baseline), one per slice                                                                                               |

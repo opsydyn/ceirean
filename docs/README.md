@@ -18,7 +18,7 @@ Start at the [README](../README.md) for what Ceirean is, the
 | [`roadmap.md`](roadmap.md)                 | 1                        | The active delivery map. Checkboxes record evidence, not permission to execute                                             |
 | [`superpowers/specs/`](superpowers/specs/) | 16                       | Approved designs. What a slice should do, agreed before it is built                                                        |
 | [`superpowers/plans/`](superpowers/plans/) | 35                       | Approved implementation plans. An ordered task list with its acceptance checks                                             |
-| [`assessments/`](assessments/README.md)    | 36                       | What was measured when work finished — and, equally, what it does not qualify                                              |
+| [`assessments/`](assessments/README.md)    | 37                       | What was measured when work finished — and, equally, what it does not qualify                                              |
 | [`evidence/`](evidence/README.md)          | 37 records, 54 artifacts | Run records bound to an exact revision: markdown in 6 of 8 subject directories, with the logs, JSON and archives they cite |
 | [`runbooks/`](runbooks/)                   | 10                       | Procedures for a person, including the approval worksheets                                                                 |
 | [`assets/`](assets/)                       | 1                        | Images used by the README                                                                                                  |
